@@ -3293,7 +3293,7 @@ function init(){
 SB.A=analyze();SB.pick=false;SB.cats={};
 const names=buildCats().outcome||[],has=budgetGoal>0&&Object.keys(catBudgets).some(k=>k.startsWith('outcome|'));
 if(has){SB.total=budgetGoal;SB.saved=true;SB.strat='';
-names.forEach(c=>{const b=catBudgets[cbKey('outcome',c)]||0;SB.cats[c]={inc:b>0,amt:b,manual:b>0};});}
+const bb=window._baseCB||catBudgets;names.forEach(c=>{const b=bb[cbKey('outcome',c)]||0;SB.cats[c]={inc:b>0,amt:b,manual:b>0};});}
 else{SB.saved=false;names.forEach(c=>{const a=SB.A.cats[c];SB.cats[c]={inc:!!(a&&a.base>0)||fixedOf(c)>0,amt:0,manual:false};});applyStrat('bal');
 if(budgetGoal>0){SB.total=budgetGoal;SB.strat='';recalc();}}
 }
@@ -3368,11 +3368,14 @@ return heroHTML()+planHTML()+catsHTML()+`<div class="sbg-card"><div class="sbg-t
 function lockedHTML(){
 const T=SB.total,A=SB.A,cur=curMonth(),sp={};let tot=0;
 txs().forEach(t=>{if(t.type==='outcome'&&t.date&&t.date.startsWith(cur)){sp[t.category]=(sp[t.category]||0)+ +t.amount;tot+=+t.amount;}});
-const rows=inc().filter(c=>SB.cats[c].amt>0).sort((a,b)=>SB.cats[b].amt-SB.cats[a].amt),save=A.incAvg>0?Math.max(0,A.incAvg-T):0,m=n=>`${fN(n)}<small>EGP</small>`;
+const dl=c=>window.swapDelta?window.swapDelta(cur,c):0,eff=c=>SB.cats[c].amt+dl(c),SW=window.swapsOf?window.swapsOf(cur):[];
+const note=c=>SW.filter(x=>x.from===c||x.to===c).map(x=>x.from===c?`−${fN(x.amt)} → ${escH(x.to)}`:`+${fN(x.amt)} ← ${escH(x.from)}`).join(' · ');
+const rows=Object.keys(SB.cats).filter(c=>eff(c)>0).sort((a,b)=>eff(b)-eff(a)),save=A.incAvg>0?Math.max(0,A.incAvg-T):0,m=n=>`${fN(n)}<small>EGP</small>`;
 return`<div class="sbg-card sbg-hero"><div class="sbg-t">🔒 Budget is active</div><div class="sbg-sub">Tracked live in Budget Health and the 🔔 alerts (95%). Saved as this month's snapshot for Monthly Report.</div>
 <div class="bill-sum"><div><div class="l">Budget</div><div class="v">${m(T)}</div><div class="s">${A.incAvg>0?f1(pc(T,A.incAvg))+'% of income':'monthly'}</div></div><div><div class="l">Spent now</div><div class="v" style="color:${tot>T?'var(--out)':'var(--text)'}">${m(tot)}</div><div class="s">${f1(pc(tot,T))}% used</div></div><div><div class="l">★ Saving</div><div class="v" style="color:#7c3aed">${A.incAvg>0?m(save):'N/A'}</div><div class="s">${A.incAvg>0?f1(pc(save,A.incAvg))+'% of income':'no income data'}</div></div></div></div>
-<div class="sbg-card"><div class="sbg-t">🏷 Category budgets</div><div class="sbg-sub">This month: spent vs budget · share of total.</div><div class="sbg-list">${rows.map(c=>{const b=SB.cats[c].amt,s=sp[c]||0,p=pc(s,b),col=p>=95?'var(--out)':p>=80?'var(--sav)':'var(--inc)';
-return`<div class="cb-row" data-cat="${escH(c)}"><span class="cb-ico">${catIcon(c,'outcome')||'🏷'}</span><div class="cb-main"><div class="cb-name">${escH(c)}</div><div class="cb-bar"><div style="width:${Math.min(p,100)}%;background:${col}"></div></div><div class="cb-sub">${fN(s)} / ${fN(b)} EGP · <b style="color:${col}">${p.toFixed(0)}%</b> · ${f1(pc(b,T))}% of budget${p>=95?' ⚠️':''}</div></div></div>`;}).join('')}</div></div>
+<div class="sbg-card"><div class="sbg-t">🏷 Category budgets</div><div class="sbg-sub">This month: spent vs budget · share of total.</div><div class="sbg-list">${rows.map(c=>{const b=eff(c),s=sp[c]||0,p=pc(s,b),col=p>=95?'var(--out)':p>=80?'var(--sav)':'var(--inc)',n=note(c);
+return`<div class="cb-row" data-cat="${escH(c)}"><span class="cb-ico">${catIcon(c,'outcome')||'🏷'}</span><div class="cb-main"><div class="cb-name">${escH(c)}</div><div class="cb-bar"><div style="width:${Math.min(p,100)}%;background:${col}"></div></div><div class="cb-sub">${fN(s)} / ${fN(b)} EGP · <b style="color:${col}">${p.toFixed(0)}%</b> · ${f1(pc(b,T))}% of budget${p>=95?' ⚠️':''}</div>${n?`<div class="cb-sub" style="color:#7c3aed;font-weight:800">↔ ${n}</div>`:''}</div>${b-s>=1?'<button type="button" class="sbg-swapbtn" data-act="swap" title="Move unused budget to another category">↔ Swap</button>':''}</div>`;}).join('')}</div></div>
+<div class="sbg-card"><div class="sbg-t">↔ Budget swaps · ${MN[+cur.slice(5)-1]}</div><div class="sbg-sub">Didn't use a category's full budget? Move the unused part to another category for this month. Your saved plan stays unchanged and every swap is marked ↔.</div>${SW.length?SW.map(x=>`<div class="sbg-sw"><span><b>${fN(x.amt)} EGP</b> · ${escH(x.from)} → ${escH(x.to)}</span><button type="button" class="sbg-swx" data-act="unswap" data-id="${x.id}" title="Undo this swap">✕</button></div>`).join(''):'<div class="sbg-sub" style="margin:0 0 8px">No swaps yet this month.</div>'}<button type="button" class="sbg-btn" data-act="swap" style="width:100%;margin-top:6px">↔ Swap unused budget…</button></div>
 <div class="sbg-actions"><button type="button" class="sbg-btn" data-act="edit">✏️ Edit budget</button><button type="button" class="sbg-btn" data-act="replanfull">🔄 Re-plan from history</button><button type="button" class="sbg-btn danger" data-act="clear">🗑️ Clear budget</button></div>`;
 }
 function renderUI(){
@@ -3470,7 +3473,7 @@ addcat:addCat,
 revert:()=>{SB.cats[c].manual=false;recalc();liveUpdate();},
 replan:()=>{Object.values(SB.cats).forEach(s=>s.manual=false);applyStrat(SB.strat||'bal');renderUI();toast('Re-planned from your full history','success');},
 replanfull:()=>{SB.saved=false;Object.keys(SB.cats).forEach(k=>{const a=SB.A.cats[k];SB.cats[k]={inc:!!(a&&a.base>0)||SB.cats[k].amt>0||fixedOf(k)>0,amt:0,manual:false};});applyStrat('bal');renderUI();},
-save:()=>save(b),edit:()=>{SB.saved=false;renderUI();},cancel:()=>{init();renderUI();},clear:clearAll}[b.dataset.act]||(()=>{}))();
+swap:()=>window.openSwap&&window.openSwap(c),unswap:()=>window.swapRemove&&window.swapRemove(b.dataset.id),save:()=>save(b),edit:()=>{SB.saved=false;renderUI();},cancel:()=>{init();renderUI();},clear:clearAll}[b.dataset.act]||(()=>{}))();
 }
 function onInput(e){
 const t=e.target,k=t.dataset.in;if(!k||!R().contains(t))return;
@@ -3487,7 +3490,7 @@ recalc();liveUpdate();
 const snapRow=(m,t,c)=>({entry_type:'budget_snap',type:'settings',category:'snap:'+m,amount:t,description:JSON.stringify({c}),date:egyptToday()});
 window.budgetSnapRoll=async function(total,cats,from){
 try{
-const old={};Object.keys(catBudgets).forEach(k=>{if(k.startsWith('outcome|'))old[k.slice(8)]=catBudgets[k];});
+const old={},bb=window._baseCB||catBudgets;Object.keys(bb).forEach(k=>{if(k.startsWith('outcome|'))old[k.slice(8)]=bb[k];});
 const has=m=>allRows.some(r=>r.entry_type==='budget_snap'&&r.category==='snap:'+m),prev=prevMonthOf(from),rows=[];
 if(budgetGoal>0&&!has(prev))rows.push(snapRow(prev,budgetGoal,old));
 rows.push(snapRow(from,total,cats));
@@ -3513,6 +3516,7 @@ r.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='sbg-nn'||e.
 if(fresh||!SB.A)init();
 renderUI();
 }
+window.sbgRefresh=function(){if(R()&&SB.A&&SB.saved)renderUI();};
 const _osm=window.openSettingsModal;
 window.openSettingsModal=function(){_osm();setTimeout(()=>injectUI(true),50);};
 const _sst=window.switchSettTab;
@@ -3549,7 +3553,7 @@ if(tg){tg.scrollIntoView({behavior:'smooth',block:'center'});tg.style.setPropert
 const r50=x=>Math.ceil(x/50)*50,r100=x=>Math.ceil(x/100)*100,pc=(a,b)=>b>0?a/b*100:0,f1=x=>String(+(+x).toFixed(1));
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:0;};
-const cbs=()=>Object.keys(catBudgets).filter(k=>k.startsWith('outcome|')).map(k=>k.slice(8));
+const cbs=()=>Object.keys(window._baseCB||catBudgets).filter(k=>k.startsWith('outcome|')).map(k=>k.slice(8));
 const pill=(c,t)=>`<span class="bi-pill ${c}">${t}</span>`;
 const mname=m=>MN[+m.slice(5)-1]+' '+m.slice(0,4);
 let SUG=null;
@@ -3565,22 +3569,22 @@ function build(m){
   const isCur=today.startsWith(m),future=today.slice(0,7)<m,el=isCur?+today.slice(8):future?0:dim,left=dim-el;
   const D=mdata(m),pm=prevMonthOf(m),P1=mdata(pm),P2=mdata(prevMonthOf(pm)),X=D.x;
   const H=[[D,.5,true],[P1,.3],[P2,.2]].filter(h=>h[0].x.out>0);
-  const SN=window.budgetFor?window.budgetFor(m):null,names=[...new Set([...(SN?Object.keys(SN.c):cbs()),...Object.keys(D.cat)])];
+  const SN=window.budgetFor?window.budgetFor(m):null,names=[...new Set([...(SN?Object.keys(SN.c):cbs()),...Object.keys(D.cat),...(window.swapCats?window.swapCats(m):[])])];
 
   /* ── per-category: plan vs actual + next-month suggestion ── */
   const rows=names.map(c=>{
-    const p=(SN?SN.c[c]:catBudgets[cbKey('outcome',c)])||0,a=D.cat[c]||0,pa=P1.cat[c]||0;
+    const p0=(SN?SN.c[c]:(window._baseCB||catBudgets)[cbKey('outcome',c)])||0,sw=window.swapDelta?window.swapDelta(m,c):0,p=p0+sw,a=D.cat[c]||0,pa=P1.cat[c]||0;
     const lat=isCur&&el>=20?Math.max(a,a/el*dim):a;
     const vals=H.map(([d,w,first])=>[first?lat:(d.cat[c]||0),w]);
     const nz=vals.map(v=>v[0]).filter(v=>v>0),cap=nz.length>=3?2.2*med(nz):Infinity;
     const tw=sum(vals,v=>v[1]),base=tw?sum(vals,v=>Math.min(v[0],cap)*v[1])/tw:0;
     let s=0,why='';
-    if(p>0){
-      if(base>p*1.1){s=base*1.05;why='Runs above plan — raise to reality';}
-      else if(base<p*.75){s=Math.max(base*1.1,p*.5);why='Under-used — release the surplus';}
-      else{s=p;why='On target — keep';}
+    if(p0>0){
+      if(base>p0*1.1){s=base*1.05;why='Runs above plan — raise to reality';}
+      else if(base<p0*.75){s=Math.max(base*1.1,p0*.5);why='Under-used — release the surplus';}
+      else{s=p0;why='On target — keep';}
     }else if(base>0){s=base*1.05;why='Not budgeted but you keep spending here';}
-    return{c,p,a,pa,base,s:s>0?r50(s):0,why,pct:pc(a,p)};
+    return{c,p,p0,sw,a,pa,base,s:s>0?r50(s):0,why,pct:pc(a,p)};
   }).sort((u,v)=>v.a-u.a||v.p-u.p);
 
   const catPlan=sum(rows,r=>r.p),goal=(SN?SN.t:budgetGoal)||catPlan,unb=sum(rows.filter(r=>!r.p),r=>r.a);
@@ -3624,6 +3628,8 @@ function build(m){
     const big=D.out.filter(t=>t.category===w[0].c).sort((a,b)=>b.amount-a.amount)[0];
     if(big)I.push(['🔍','Main driver',`In "${escH(w[0].c)}", the largest item was "${escH(big.description||'—')}" at ${fN(+big.amount)} EGP (${pc(+big.amount,w[0].a).toFixed(0)}% of that category).`]);
   }
+  const SWL=window.swapsOf?window.swapsOf(m):[];
+  if(SWL.length)I.push(['↔','Swapped budget',`${SWL.length} swap${SWL.length===1?'':'s'} moved ${fN(sum(SWL,x=>x.amt))} EGP between categories: ${SWL.slice(0,3).map(x=>`${escH(x.from)} → ${escH(x.to)} (${fN(x.amt)})`).join(', ')}.`]);
   if(under.length)I.push(['💤','Unused budget',`${under.length} categor${under.length===1?'y is':'ies are'} well under plan (${under.slice(0,3).map(r=>escH(r.c)).join(', ')}) — about ${fN(usum)} EGP could be reallocated.`]);
   if(unb>0)I.push(['🕳','Unbudgeted spending',`${fN(unb)} EGP (${pc(unb,X.out).toFixed(0)}% of outcome) went to categories with no budget: ${rows.filter(r=>!r.p&&r.a>0).slice(0,3).map(r=>escH(r.c)).join(', ')}.`]);
   const mv=rows.filter(r=>r.pa>0&&r.a>0).sort((a,b)=>(b.a-b.pa)-(a.a-a.pa))[0];
@@ -3648,20 +3654,20 @@ function build(m){
   const u=pc(X.out,goal);
 
   const txList=list=>`<div style="max-height:240px;overflow:auto;background:var(--bg);border-radius:8px;padding:6px 10px;white-space:normal">`+list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div style="display:flex;gap:8px;justify-content:space-between;font-size:10px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);flex:0 0 40px">${t.date.slice(8)}/${t.date.slice(5,7)}</span><span style="flex:1;min-width:0">${escH(t.description||'—')} <span style="color:var(--muted)">· ${escH(t.category||'')}${t.payment_type?' · '+escH(t.payment_type):''}</span></span><b>${fN(+t.amount)}</b></div>`).join('')+'</div>';
-  const head=`<div class="stats-grid\" style="margin-bottom:10px">
+  const head=`<div class="mc-top"><div class="stats-grid" style="margin-bottom:10px">
 ${k('s-inc','Income',fN(X.inc)+E,X.carry?'+ '+fN(X.carry)+' carried over':'')}
 ${k('s-out','Outcome',fN(X.out)+E,goal?f1(u)+'% of budget':'no budget')}
 ${k('s-sav','Savings',fN(X.sav)+E,X.inc>0?f1(rate)+'% of income':'')}
 ${k('s-bal','Closing balance',fN(X.close)+E,mname(m))}</div>
 <div class="bill-sum"><div><div class="l">Budget</div><div class="v">${fN(goal)}<small>EGP</small></div><div class="s">${catPlan?fN(catPlan)+' in categories':'total'}</div></div>
 <div><div class="l">${isCur?'Projected':'Actual'}</div><div class="v" style="color:${(isCur?proj:X.out)>goal&&goal?'var(--out)':'var(--inc)'}">${fN(isCur?proj:X.out)}<small>EGP</small></div><div class="s">${isCur?`day ${el} of ${dim}`:'full month'}</div></div>
-<div><div class="l">${X.out<=goal?'Left':'Over'}</div><div class="v" style="color:${X.out<=goal?'var(--inc)':'var(--out)'}">${fN(Math.abs(goal-X.out))}<small>EGP</small></div><div class="s">${goal?f1(Math.abs(100-u))+'%':''}</div></div></div>`;
+<div><div class="l">${X.out<=goal?'Left':'Over'}</div><div class="v" style="color:${X.out<=goal?'var(--inc)':'var(--out)'}">${fN(Math.abs(goal-X.out))}<small>EGP</small></div><div class="s">${goal?f1(Math.abs(100-u))+'%':''}</div></div></div></div>`;
 
   window._mcIns={n:I.length,sub:mname(m),html:I.map(([i,l,t])=>`<div class="insight-item"><span class="i-icon">${i}</span><div><div class="i-lbl">${l}</div><div class="i-txt">${t}</div></div></div>`).join('')};
   const banner=`<div class="sbg-msg ${!goal?'warn':u>100?'bad':u>=90?'warn':'ok'}" style="text-align:left;margin-bottom:12px">${I[0][0]} ${I[0][2]}</div>`;
 
-  const tbl1=card('🏷 Planned vs actual','Every category · tap a row to see its transactions',`<div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>Category</th><th>Planned</th><th>Actual</th><th>Difference</th><th>Used</th><th>vs ${MN[+pm.slice(5)-1]}</th></tr></thead><tbody>
-${rows.map((r,i)=>{const d=r.a-r.pa;return`<tr class="ar-r" style="cursor:pointer" onclick="mcDrill('mcc${i}')"><td style="font-weight:700">${catIcon(r.c,'outcome')||'🏷'} ${escH(r.c)}</td><td>${r.p?fN(r.p):'—'}</td><td style="font-weight:700">${fN(r.a)}</td>
+  const tbl1=card('🏷 Planned vs actual','Every category · tap a row to see its transactions',`<div style="overflow-x:auto"><table class="ar-tbl tbl-pa"><thead><tr><th>Category</th><th>Planned</th><th>Actual</th><th>Difference</th><th>Used</th><th>vs ${MN[+pm.slice(5)-1]}</th></tr></thead><tbody>
+${rows.map((r,i)=>{const d=r.a-r.pa;return`<tr class="ar-r" style="cursor:pointer" onclick="mcDrill('mcc${i}')"><td style="font-weight:700">${catIcon(r.c,'outcome')||'🏷'} ${escH(r.c)}</td><td>${r.p?fN(r.p):'—'}${r.sw?` <span class="bi-pill ${r.sw>0?'ok':'warn'}" title="Budget swapped this month">↔ ${r.sw>0?'+':'−'}${fN(Math.abs(r.sw))}</span>`:''}</td><td style="font-weight:700">${fN(r.a)}</td>
 <td style="color:${r.p?col(r):'var(--muted)'};font-weight:700">${r.p?(r.a<=r.p?fN(r.p-r.a)+' left':'+'+fN(r.a-r.p)+' over'):'unbudgeted'}</td>
 <td style="min-width:120px">${st(r)}${r.p?`<div class="mc-bar"><i style="width:${Math.min(100,r.pct)}%;background:${col(r)}"></i></div>`:''}</td>
 <td style="color:${d>0?'var(--out)':d<0?'var(--inc)':'var(--muted)'}">${r.pa||r.a?(d>0?'▲ ':d<0?'▼ ':'')+(d?fN(Math.abs(d)):'same'):'—'}</td></tr><tr id="mcc${i}" style="display:none"><td colspan="6">${txList(D.out.filter(t=>t.category===r.c))}</td></tr>`;}).join('')||'<tr><td colspan="6" style="color:var(--muted)">No spending yet.</td></tr>'}
@@ -3678,18 +3684,22 @@ ${W.map((w,i)=>`<tr style="${w.fut?'opacity:.35':''}"><td style="font-weight:700
   const dmap={};D.out.forEach(t=>{const k=(t.description||'—').trim().toLowerCase(),o=dmap[k]||(dmap[k]={name:(t.description||'—').trim(),total:0,cnt:0,cats:{},list:[]});o.total+=+t.amount;o.cnt++;o.cats[t.category]=(o.cats[t.category]||0)+ +t.amount;o.list.push(t);});
   const DL=Object.values(dmap).sort((a,b)=>b.total-a.total),DT=sum(DL,x=>x.total)||1;
   const dsc=card('🔍 By description / payee','Where the money went · tap a row to see every transaction',DL.length?`<div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>Description</th><th>Category</th><th>Total</th><th>Share</th><th>#</th><th>Avg</th></tr></thead><tbody>${DL.slice(0,15).map((x,i)=>{const c0=Object.entries(x.cats).sort((a,b)=>b[1]-a[1])[0][0];return`<tr class="ar-r" style="cursor:pointer" onclick="mcDrill('mcd${i}')"><td style="font-weight:700;white-space:normal;max-width:180px">${escH(x.name)}</td><td style="color:var(--muted)">${escH(c0)}</td><td style="font-weight:700;color:var(--out)">${fN(x.total)}</td><td>${(x.total/DT*100).toFixed(1)}%</td><td>${x.cnt}</td><td>${fN(x.total/x.cnt)}</td></tr><tr id="mcd${i}" style="display:none"><td colspan="6">${txList(x.list)}</td></tr>`;}).join('')}</tbody></table></div>${DL.length>15?`<div class="mc-note">Top 15 of ${DL.length} descriptions shown.</div>`:''}`:'<div style="font-size:11px;color:var(--muted)">No spending.</div>');
+  const SWL2=window.swapsOf?window.swapsOf(m):[],swRows=rows.filter(r=>r.sw);
+  const swt=card('↔ Swapped budget',`Unused budget moved between categories in ${mname(m)}`,SWL2.length?`<div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>From</th><th>To</th><th>Amount</th><th>Added</th></tr></thead><tbody>${SWL2.map(x=>`<tr><td style="font-weight:700">${catIcon(x.from,'outcome')||'🏷'} ${escH(x.from)}</td><td style="font-weight:700">${catIcon(x.to,'outcome')||'🏷'} ${escH(x.to)}</td><td style="font-weight:800;color:#7c3aed">${fN(x.amt)}</td><td style="color:var(--muted)">${x.at?String(x.at).slice(0,10).split('-').reverse().join('/'):'—'}</td></tr>`).join('')}<tr style="background:var(--bg);font-weight:800"><td colspan="2">Total swapped</td><td style="color:#7c3aed">${fN(sum(SWL2,x=>x.amt))}</td><td></td></tr></tbody></table></div>
+<div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px">Net effect per category</div>
+<div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>Category</th><th>Saved plan</th><th>Swap</th><th>New plan</th><th>Actual</th><th>Left</th></tr></thead><tbody>${swRows.map(r=>`<tr><td style="font-weight:700">${catIcon(r.c,'outcome')||'🏷'} ${escH(r.c)}</td><td>${r.p0?fN(r.p0):'—'}</td><td style="font-weight:800;color:${r.sw>0?'var(--inc)':'#b45309'}">${r.sw>0?'+':'−'}${fN(Math.abs(r.sw))}</td><td style="font-weight:700">${fN(r.p)}</td><td>${fN(r.a)}</td><td style="font-weight:700;color:${r.a<=r.p?'var(--inc)':'var(--out)'}">${r.a<=r.p?fN(r.p-r.a):'−'+fN(r.a-r.p)}</td></tr>`).join('')}</tbody></table></div>`:'<div style="font-size:11px;color:var(--muted)">No budget was swapped this month. Use ↔ Swap in Control Panel → Budget.</div>');
   const nx=card('🎯 Next month — suggested budget','Weighted average of the last 3 months (spikes capped) compared with your plan',`
 <div class="bill-sum"><div><div class="l">Suggested total</div><div class="v">${fN(sugTotal)}<small>EGP</small></div><div class="s">incl. 3% buffer</div></div>
 <div><div class="l">Avg income</div><div class="v">${incAvg?fN(incAvg):'—'}<small>${incAvg?'EGP':''}</small></div><div class="s">last months</div></div>
 <div><div class="l">Implied saving</div><div class="v" style="color:${impl==null?'var(--muted)':impl>=20?'var(--inc)':impl>=10?'var(--sav)':'var(--out)'}">${impl==null?'—':f1(impl)+'%'}</div><div class="s">target 20%</div></div></div>
 ${cut>0?`<div class="sbg-msg warn" style="margin-bottom:10px">To reach a 20% saving rate you would need to cut about ${fN(cut)} EGP. Best candidates: ${trim.map(r=>escH(r.c)).join(', ')||'—'}.</div>`:impl!=null?'<div class="sbg-msg ok" style="margin-bottom:10px">This plan keeps you at or above a 20% saving rate.</div>':''}
 <div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>Category</th><th>Now</th><th>Suggested</th><th>Change</th><th>Why</th></tr></thead><tbody>
-${rows.filter(r=>r.p||r.s).map(r=>{const d=r.s-r.p;return`<tr><td style="font-weight:700">${catIcon(r.c,'outcome')||'🏷'} ${escH(r.c)}</td><td>${r.p?fN(r.p):'—'}</td><td style="font-weight:800;color:var(--bal)">${r.s?fN(r.s):'drop'}</td><td style="color:${d>0?'var(--out)':d<0?'var(--inc)':'var(--muted)'}">${d?(d>0?'+':'−')+fN(Math.abs(d)):'—'}</td><td style="white-space:normal;font-size:10px;color:var(--muted)">${r.why}</td></tr>`;}).join('')}</tbody></table></div>
+${rows.filter(r=>r.p0||r.s).map(r=>{const d=r.s-r.p0;return`<tr><td style="font-weight:700">${catIcon(r.c,'outcome')||'🏷'} ${escH(r.c)}</td><td>${r.p0?fN(r.p0):'—'}</td><td style="font-weight:800;color:var(--bal)">${r.s?fN(r.s):'drop'}</td><td style="color:${d>0?'var(--out)':d<0?'var(--inc)':'var(--muted)'}">${d?(d>0?'+':'−')+fN(Math.abs(d)):'—'}</td><td style="white-space:normal;font-size:10px;color:var(--muted)">${r.why}</td></tr>`;}).join('')}</tbody></table></div>
 <div class="sbg-actions" style="margin-top:12px"><button type="button" class="sbg-btn ok" onclick="mcApply()">✅ Apply suggested budget</button></div>
 <div class="mc-note">Applying replaces your saved total and category budgets (synced ☁️). You can still fine-tune them in Control Panel → Budget.</div>`);
 
   const wo=(n,h)=>`<div class="mco" style="order:${n}">${h}</div>`;
-  return head+banner+`<div class="mc-two"><div class="mc-col">${wo(1,tbl1)}${wo(3,dsc)}${wo(4,wk)}</div><div class="mc-col">${wo(2,nx)}${wo(5,bl)}${wo(6,tp)}</div></div>`;
+  return head+banner+`<div class="mc-two"><div class="mc-col">${wo(1,tbl1)}${wo(2,swt)}${wo(5,wk)}</div><div class="mc-col">${wo(3,nx)}${wo(4,dsc)}${wo(6,bl)}${wo(7,tp)}</div></div>`;
 }
 
 /* ═══ modal + wiring ═══ */
@@ -3882,5 +3892,122 @@ window.toast=function(m,t,ti){
 };
 })();
 </script>
+
+<style>
+.sbg-swapbtn{flex-shrink:0;padding:6px 10px;border-radius:9px;border:1px solid var(--bal-soft);background:var(--bal-bg);color:var(--bal);font-size:10px;font-weight:800;font-family:inherit;cursor:pointer;white-space:nowrap}
+.sbg-sw{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:6px;background:#f5f0ff;border:1px solid #d9ccfb;border-radius:var(--rs);font-size:11px}
+.sbg-swx{width:26px;height:26px;border-radius:8px;border:1px solid var(--out-soft);background:var(--out-bg);color:var(--out);cursor:pointer;font-size:12px;flex-shrink:0}
+#swapModal{z-index:1250}
+.sw-prev{font-size:11px;font-weight:700;padding:10px 12px;border-radius:var(--rs);background:#f5f0ff;border:1px solid #d9ccfb;color:#6d28d9;line-height:1.7}
+.sw-prev.bad{background:var(--out-bg);border-color:var(--out-soft);color:var(--out)}
+.sw-chips{display:flex;gap:6px;margin-top:6px}
+.sw-chips button{padding:5px 10px;border-radius:99px;border:1px solid var(--border);background:var(--surface);font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--muted)}
+</style>
+<script>
+/* ── Budget swap: move the unused part of one category's budget to another (this month only) ── */
+(function(){
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+window.swapsOf=m=>allRows.filter(r=>r.entry_type==='budget_swap'&&r.category==='swap:'+m).map(r=>{let d={};try{d=JSON.parse(r.description)||{};}catch{}return{id:r.id,from:d.from,to:d.to,amt:Math.round(+r.amount||0),at:r.created_at||r.date};}).filter(x=>x.from&&x.to&&x.amt>0);
+window.swapDelta=(m,c)=>sum(window.swapsOf(m),x=>(x.to===c?x.amt:0)-(x.from===c?x.amt:0));
+window.swapCats=m=>[...new Set(window.swapsOf(m).flatMap(x=>[x.from,x.to]))];
+/* catBudgets always = saved plan (_baseCB) + this month's swaps, so bell alerts / breakdown chips / insights see the swapped amounts */
+function applyCB(){
+  if(!window._baseCB)window._baseCB={...catBudgets};
+  const o={...window._baseCB};
+  window.swapsOf(curMonth()).forEach(x=>{const kf=cbKey('outcome',x.from),kt=cbKey('outcome',x.to);o[kf]=(o[kf]||0)-x.amt;o[kt]=(o[kt]||0)+x.amt;});
+  catBudgets=o;
+}
+const _lb=window.loadBudgetsFromCloud;
+window.loadBudgetsFromCloud=async function(){
+  if(window._baseCB)catBudgets={...window._baseCB};
+  await _lb.apply(this,arguments);
+  window._baseCB={...catBudgets};applyCB();
+};
+if(allRows.length&&Object.keys(catBudgets).length){window._baseCB={...catBudgets};applyCB();}
+
+const M=document.createElement('div');M.id='swapModal';M.className='modal';document.body.appendChild(M);
+M.addEventListener('click',e=>{if(e.target===M)window.closeSwap();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')window.closeSwap();});
+window.closeSwap=()=>M.classList.remove('open');
+let S=null;
+const spentMap=m=>{const o={};txs().forEach(t=>{if(t.type==='outcome'&&t.date&&t.date.startsWith(m))o[t.category]=(o[t.category]||0)+ +t.amount;});return o;};
+const ic=c=>catIcon(c,'outcome')||'🏷';
+window.openSwap=function(from){
+  const cur=curMonth(),sp=spentMap(cur),eff=c=>catBudgets[cbKey('outcome',c)]||0,rem=c=>eff(c)-(sp[c]||0);
+  const all=(buildCats().outcome||[]).slice(),srcs=all.filter(c=>rem(c)>=1).sort((a,b)=>rem(b)-rem(a));
+  if(!srcs.length){toast('No category has unused budget left to swap','info');return;}
+  if(!from||!srcs.includes(from))from=srcs[0];
+  S={cur,sp,eff,rem,all};
+  const sc=c=>eff(c)>0?(sp[c]||0)/eff(c):((sp[c]||0)>0?9:0);
+  M.innerHTML=`<div class="modal-box" style="max-width:420px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><div class="modal-title">↔ Swap budget</div><div style="font-size:10px;color:var(--muted);margin-top:3px">Move unused budget to another category · this month only</div></div><button type="button" class="mclose" onclick="closeSwap()">×</button></div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div><label class="lbl">From (unused budget)</label><select id="sw-from" class="fi">${srcs.map(c=>`<option value="${escH(c)}">${ic(c)} ${escH(c)} — ${fN(rem(c))} left</option>`).join('')}</select></div>
+<div><label class="lbl">Amount (EGP)</label><input type="number" id="sw-amt" class="fi" min="1"><div class="sw-chips"><button type="button" data-q="all">All remaining</button><button type="button" data-q="half">Half</button></div></div>
+<div><label class="lbl">To (needs more)</label><select id="sw-to" class="fi"></select></div>
+<div id="sw-prev" class="sw-prev"></div>
+<button type="button" id="sw-go" class="sbtn btn-income" style="padding:12px">↔ Swap budget</button></div></div>`;
+  const fillTo=()=>{const f=$('sw-from').value,keep=$('sw-to').value,list=all.filter(c=>c!==f).sort((a,b)=>sc(b)-sc(a));
+    $('sw-to').innerHTML=list.map(c=>`<option value="${escH(c)}">${ic(c)} ${escH(c)} — ${eff(c)>0?fN(sp[c]||0)+' / '+fN(eff(c))+' ('+Math.round((sp[c]||0)/eff(c)*100)+'%)':'no budget'}</option>`).join('');
+    if(list.includes(keep))$('sw-to').value=keep;};
+  const upd=()=>{const f=$('sw-from').value,t=$('sw-to').value,a=Math.round(+$('sw-amt').value)||0,r=Math.floor(rem(f)),pv=$('sw-prev');
+    const bad=a<=0||a>r||!t||t===f;pv.className='sw-prev'+(a>r?' bad':'');
+    pv.innerHTML=a>r?`Only ${fN(r)} EGP is unused in “${escH(f)}”.`:`${escH(f)}: ${fN(eff(f))} → <b>${fN(eff(f)-a)}</b><br>${escH(t)}: ${fN(eff(t))} → <b>${fN(eff(t)+a)}</b>`;
+    $('sw-go').disabled=bad;};
+  $('sw-from').value=from;$('sw-amt').value=Math.floor(rem(from));fillTo();upd();
+  $('sw-from').onchange=()=>{$('sw-amt').value=Math.floor(rem($('sw-from').value));fillTo();upd();};
+  $('sw-to').onchange=upd;$('sw-amt').oninput=upd;
+  M.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const r=Math.floor(rem($('sw-from').value));$('sw-amt').value=b.dataset.q==='all'?r:Math.floor(r/2);upd();});
+  $('sw-go').onclick=doSwap;
+  M.classList.add('open');
+};
+async function doSwap(){
+  const f=$('sw-from').value,t=$('sw-to').value,a=Math.round(+$('sw-amt').value)||0;
+  if(a<=0||a>Math.floor(S.rem(f))||t===f)return;
+  const btn=$('sw-go');btn.disabled=true;btn.textContent='Saving…';
+  const{data,error}=await sb.from('finance_hub').insert([{entry_type:'budget_swap',type:'settings',category:'swap:'+S.cur,amount:a,description:JSON.stringify({from:f,to:t,m:S.cur}),date:egyptToday()}]).select().single();
+  if(error){btn.disabled=false;btn.textContent='↔ Swap budget';toast('Error: '+error.message,'error');return;}
+  allRows.push(data);applyCB();window.closeSwap();render();if(window.sbgRefresh)window.sbgRefresh();
+  toast(`${fN(a)} EGP moved: ${f} → ${t}`,'success','↔ Budget swapped');
+}
+window.swapRemove=async function(id){
+  const{error}=await sb.from('finance_hub').delete().eq('id',id);
+  if(error){toast('Error','error');return;}
+  allRows=allRows.filter(r=>String(r.id)!==String(id));applyCB();render();if(window.sbgRefresh)window.sbgRefresh();
+  toast('Swap undone — original budgets restored','info','↔ Swap');
+};
+})();
+</script>
+
+<style>
+/* ── Monthly Report: balanced sizes + full width on PC ── */
+#mcModal .card.cp{padding:14px 16px}
+#mcModal .card-title{font-size:13px}
+#mcModal .stat-card{padding:12px 14px}
+#mcModal .stat-val{font-size:clamp(14px,4vw,18px)}
+#mcModal .bill-sum .v{font-size:clamp(13px,3.6vw,15px)}
+#mcModal .ar-tbl{font-size:11px}
+#mcModal .ar-tbl th{padding:7px 8px;font-size:8.5px}
+#mcModal .ar-tbl td{padding:7px 8px}
+#mcModal .ar-tbl td:first-child{white-space:normal;min-width:100px}
+@media(max-width:600px){
+#mcModal .ar-tbl{font-size:10.5px}
+#mcModal .ar-tbl th,#mcModal .ar-tbl td{padding:6px 5px}
+#mcModal .tbl-pa th:nth-child(6),#mcModal .tbl-pa td:nth-child(6){display:none}
+#mcModal .tbl-pa td:nth-child(5){min-width:64px!important}
+}
+@media(min-width:1024px){
+#mcModal .modal-box{max-width:none;margin:0;padding:0 32px 40px}
+.mc-head{margin:0 -32px 16px;padding:14px 32px}
+#mcModal .ar-tbl{font-size:12px}
+#mcModal .ar-tbl th{font-size:9px}
+#mcModal .ar-tbl th,#mcModal .ar-tbl td{padding:9px 10px}
+.mc-top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;margin-bottom:12px}
+.mc-top .stats-grid{grid-template-columns:repeat(2,1fr);margin-bottom:0!important}
+.mc-top .bill-sum{margin-bottom:0}
+.mc-two{gap:16px}
+.mc-col:first-child{flex:1.25}
+}
+</style>
 </body>
 </html>
