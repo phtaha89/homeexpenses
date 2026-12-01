@@ -4009,5 +4009,453 @@ window.swapRemove=async function(id){
 .mc-col:first-child{flex:1.25}
 }
 </style>
+<!-- ═══════════ PATCH 6B — Move remaining · Bill planned amount fix · Auto method for all types ═══════════ -->
+<style>
+.s-bal{position:relative}
+.nb-move{position:absolute;top:9px;right:9px;width:28px;height:28px;padding:0;border-radius:9px;border:1px solid var(--bal-soft);background:var(--bal-bg);color:var(--bal);cursor:pointer;font-size:15px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;font-family:inherit;transition:transform .25s}
+.nb-move:hover{transform:rotate(180deg)}
+.nb-move:active{transform:scale(.9)}
+#mvModal{z-index:1250}
+.mv-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;background:var(--bg);border:1px solid var(--border);border-radius:var(--rs)}
+.mv-seg button{padding:9px 4px;border:none;border-radius:9px;background:transparent;color:var(--muted);font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.mv-seg button.active{background:var(--surface);color:var(--bal);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.mv-prev{font-size:11px;font-weight:600;line-height:1.7;padding:10px 12px;border-radius:var(--rs);background:var(--bal-bg);border:1px solid var(--bal-soft);color:var(--text)}
+.mv-prev.bad{background:var(--out-bg);border-color:var(--out-soft);color:var(--out);font-weight:700}
+.mv-chk{display:flex;align-items:flex-start;gap:8px;font-size:11px;font-weight:600;cursor:pointer;line-height:1.4}
+.mv-chk input{margin-top:2px;accent-color:var(--bal)}
+</style>
+<script>
+/* ═══ 1) NET BALANCE ⇄ — move the remaining to next month (carry-over income) or to savings ═══ */
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+const mName=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-US',{month:'long'});
+const nextOf=m=>{let[y,mo]=m.split('-').map(Number);mo++;if(mo>12){mo=1;y++;}return y+'-'+String(mo).padStart(2,'0');};
+const lastDay=m=>{const[y,mo]=m.split('-').map(Number);return new Date(y,mo,0).getDate();};
+const findInc=()=>(buildCats().income||[]).find(c=>/remain|carry|باقي|متبق|ترحيل/i.test(c))||null;
+const findSav=()=>{const l=buildCats().savings||[];return l.find(c=>/saving.*account|account.*saving/i.test(c))||l.find(c=>/saving/i.test(c))||l.find(c=>/account/i.test(c))||null;};
+let S=null;
+const M=document.createElement('div');M.id='mvModal';M.className='modal';document.body.appendChild(M);
+M.addEventListener('click',e=>{if(e.target===M)window.closeMove();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')window.closeMove();});
+window.closeMove=()=>M.classList.remove('open');
+
+/* date used for entries that belong to the month being closed */
+function inDate(){const t=egyptToday();return t.startsWith(S.period)?t:(t<S.period?S.period+'-01':S.period+'-'+String(lastDay(S.period)).padStart(2,'0'));}
+
+function fillCat(){
+  const type=S.mode==='next'?'income':'savings',list=(buildCats()[type]||[]).slice().sort();
+  const def=type==='income'?findInc():findSav(),dn=type==='income'?'Last Month Remaining':'Saving Account';
+  $('mv-cat').innerHTML=(def?'':`<option value="${escH(dn)}">${escH(dn)} (new)</option>`)+list.map(c=>`<option value="${escH(c)}">${escH(c)}</option>`).join('');
+  $('mv-cat').value=def||dn;
+}
+function fillMeth(){
+  const type=S.mode==='next'?'income':'savings',sel=$('mv-meth'),vals=fillMethodSelect(sel,type);
+  const v=type==='income'?vals.find(x=>/^salary card/i.test(x)):(vals.find(x=>/taha/i.test(x))||vals.find(x=>/debit/i.test(x)));
+  const pick=v||vals[0];if(pick)sel.value=pick;
+}
+function calc(){
+  const pn=mName(S.period),nn=mName(S.next),next=S.mode==='next',amt=Math.round(+$('mv-amt').value)||0,desc='Remaining of '+pn;
+  const off=next&&$('mv-off')&&$('mv-off').checked;let err='';
+  if(next){
+    if(!amt)err='Enter an amount (negative = a deficit carried forward).';
+    else if(txs().some(t=>t.type==='income'&&t.date&&t.date.startsWith(S.next)&&norm(t.description)===norm(desc)))err=`“${desc}” already exists in ${nn}. Delete it first if you want to move again.`;
+  }else{
+    if(S.close<=0)err='Nothing positive to save this month — use “Next month” instead.';
+    else if(amt<=0)err='Savings amount must be positive.';
+    else if(amt>S.close)err=`Only ${fN(S.close)} EGP is left this month.`;
+  }
+  return{pn,nn,next,amt,desc,off,err};
+}
+function upd(){
+  const c=calc(),pv=$('mv-prev'),cat=$('mv-cat').value,meth=$('mv-meth').value;
+  pv.className='mv-prev'+(c.err?' bad':'');
+  if(c.err){pv.textContent=c.err;$('mv-go').disabled=true;return;}
+  const after=(c.off||!c.next)?c.amt:0;
+  pv.innerHTML=c.next
+    ?`➕ <b>${c.nn}</b> · Income · ${escH(cat)}<br>“${escH(c.desc)}” · <b>${fN(c.amt)} EGP</b> · ${escH(meth)}`+(c.off?`<br>➖ <b>${c.pn}</b> · offset <b>${fN(-c.amt)} EGP</b> so this month closes at <b>${fN(S.close-c.amt)} EGP</b>`:`<br><span style="color:var(--muted)">${c.pn} stays at ${fN(S.close)} EGP</span>`)
+    :`➕ <b>${c.pn}</b> · Savings · ${escH(cat)}<br>“${escH(c.desc)}” · <b>${fN(c.amt)} EGP</b> · ${escH(meth)}<br><span style="color:var(--muted)">${c.pn} closes at ${fN(S.close-c.amt)} EGP</span>`;
+  $('mv-go').disabled=false;
+}
+function setMode(m){
+  S.mode=m;
+  $('mv-tn').classList.toggle('active',m==='next');$('mv-ts').classList.toggle('active',m==='sav');
+  $('mv-offw').style.display=m==='next'?'flex':'none';
+  fillCat();fillMeth();upd();
+}
+window.openMove=function(){
+  const period=getPeriod(),X=mTot(period);
+  S={period,next:nextOf(period),close:Math.round(X.close),mode:'next'};
+  const pn=mName(period),nn=mName(S.next);
+  M.innerHTML=`<div class="modal-box" style="max-width:420px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><div class="modal-title">⇄ Move remaining</div><div style="font-size:10px;color:var(--muted);margin-top:3px">${pn} net balance · <b style="color:${S.close<0?'var(--out)':'var(--bal)'}">${fN(S.close)} EGP</b></div></div><button type="button" class="mclose" onclick="closeMove()">×</button></div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="mv-seg"><button type="button" id="mv-tn" class="active">➡️ To ${nn}</button><button type="button" id="mv-ts">🏦 To savings</button></div>
+<div><label class="lbl">Amount (EGP)</label><input type="number" id="mv-amt" class="fi" value="${S.close}"></div>
+<div><label class="lbl">Category</label><select id="mv-cat" class="fi"></select></div>
+<div><label class="lbl">Method</label><select id="mv-meth" class="fi"></select></div>
+<label class="mv-chk" id="mv-offw"><input type="checkbox" id="mv-off" checked><span>Also balance ${pn}: add an offset entry so its net becomes 0 (or the deficit is cleared)</span></label>
+<div id="mv-prev" class="mv-prev"></div>
+<button type="button" id="mv-go" class="sbtn btn-income" style="padding:12px">⇄ Move</button></div></div>`;
+  $('mv-tn').onclick=()=>setMode('next');$('mv-ts').onclick=()=>setMode('sav');
+  $('mv-amt').oninput=upd;$('mv-cat').onchange=upd;$('mv-meth').onchange=upd;$('mv-off').onchange=upd;
+  $('mv-go').onclick=go;
+  setMode('next');
+  M.classList.add('open');
+};
+async function go(){
+  const c=calc();if(c.err)return;
+  const btn=$('mv-go');btn.disabled=true;btn.textContent='Saving…';
+  const type=c.next?'income':'savings',cat=$('mv-cat').value,meth=$('mv-meth').value,reset=()=>{btn.disabled=false;btn.textContent='⇄ Move';};
+  try{
+    if(!(buildCats()[type]||[]).includes(cat)){
+      const r=await sb.from('finance_hub').insert([{entry_type:'category_meta',type,category:cat,amount:0,description:''}]).select().single();
+      if(r.error)throw r.error;allRows.push(r.data);updateCats('d');updateCats('m');
+    }
+    const rows=[];
+    if(c.next){
+      rows.push({entry_type:'transaction',type:'income',category:cat,description:c.desc,amount:c.amt,payment_type:meth,date:S.next+'-01'});
+      if(c.off)rows.push({entry_type:'transaction',type:'income',category:cat,description:`${c.desc} moved to ${c.nn}`,amount:-c.amt,payment_type:meth,date:inDate()});
+    }else rows.push({entry_type:'transaction',type:'savings',category:cat,description:c.desc,amount:c.amt,payment_type:meth,date:inDate()});
+    const r=await sb.from('finance_hub').insert(rows).select();
+    if(r.error)throw r.error;
+    allRows=allRows.concat(r.data||[]);
+  }catch(e){toast('Error: '+(e.message||e),'error');reset();return;}
+  window.closeMove();render();
+  toast(c.next?`${fN(c.amt)} EGP carried to ${c.nn}${c.off?' · '+c.pn+' balanced':''}`:`${fN(c.amt)} EGP moved to ${cat}`,'success','⇄ Moved');
+}
+/* the button on both Net Balance cards */
+['d-balCard','m-balCard'].forEach(id=>{
+  const card=$(id);if(!card||card.querySelector('.nb-move'))return;
+  card.insertAdjacentHTML('beforeend','<button type="button" class="nb-move" title="Move the remaining to next month / savings" aria-label="Move remaining" onclick="event.stopPropagation();openMove()">⇄</button>');
+});
+})();
+
+/* ═══ 2) BILL CARDS — always show the PLANNED amount (what Pay will fill) + last transaction with the difference ═══ */
+(function(){
+function fixBills(){
+  const bills=billRows(),byId=id=>bills.find(b=>String(b.id)===String(id));
+  document.querySelectorAll('#bill-list .bi').forEach(el=>{
+    const pay=el.querySelector('.bi-btn.pay');if(!pay)return;
+    const m=(pay.getAttribute('onclick')||'').match(/billPay\('([^']+)'\)/);if(!m)return;
+    const b=byId(m[1]);if(!b)return;
+    const num=el.querySelector('.bi-num');if(num)num.innerHTML=fN(b.amt)+'<small>EGP</small>';
+    const box=el.querySelector('.bi-amt'),r=billHist(b)[0];let ref=el.querySelector('.bi-ref');
+    if(!r){if(ref)ref.remove();return;}
+    if(!ref&&num){ref=document.createElement('div');ref.className='bi-ref';num.after(ref);}
+    const d=b.amt-txAmt(r),dt=shortD(r.date);
+    ref.innerHTML=`<span class="bi-ref-l">Last transaction</span><span class="bi-ref-v">${fN(txAmt(r))}${dt?' · '+dt:''}${d?`<span class="bi-delta ${d>0?'up':'down'}" title="Planned vs last transaction">${d>0?'▲':'▼'} ${fN(Math.abs(d))}</span>`:''}</span>`;
+  });
+}
+function fixSettings(){
+  const bills=billRows();
+  document.querySelectorAll('#stab-bills [data-bill]').forEach(card=>{
+    const b=bills.find(x=>String(x.id)===String(card.dataset.bill));if(!b)return;
+    const right=card.firstElementChild&&card.firstElementChild.lastElementChild;if(!right)return;
+    const a=right.firstElementChild;if(a)a.textContent=fN(b.amt)+' EGP';
+    const r=billHist(b)[0],ref=right.children[1];
+    if(r&&ref&&/last transaction/i.test(ref.textContent)){const dt=shortD(r.date);ref.textContent=`last transaction ${fN(txAmt(r))}${dt?' · '+dt:''}`;}
+  });
+}
+const _rb=window.renderBills;
+window.renderBills=function(){_rb.apply(this,arguments);try{fixBills();}catch(e){}};
+const _rs=window.renderBillSettings;
+window.renderBillSettings=function(){_rs.apply(this,arguments);try{fixSettings();}catch(e){}};
+try{updateBell();}catch(e){}
+})();
+
+/* ═══ 3) AUTO METHOD from the description — now for Outcome, Income AND Savings ═══ */
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+const mine={d:'',m:''};
+function anim(ctx){
+  const sel=$(ctx+'-method');if(!sel)return;
+  const lbl=sel.parentElement.querySelector('label');
+  [[sel,'m-auto'],[lbl,'lbl-auto']].forEach(([el,c])=>{if(!el)return;el.classList.remove(c);void el.offsetWidth;el.classList.add(c);clearTimeout(el._at2);el._at2=setTimeout(()=>el.classList.remove(c),1400);});
+}
+function pick(ctx){
+  const inp=$(ctx+'-desc'),sel=$(ctx+'-method');if(!inp||!sel)return;
+  const key=norm(inp.value);if(!key){mine[ctx]='';return;}
+  const type=gtype(ctx),sig=type+'|'+key;if(mine[ctx]===sig)return;
+  const pool=txs().filter(t=>t.type===type&&t.payment_type&&t.description);
+  let hits=pool.filter(t=>norm(t.description)===key);
+  if(!hits.length&&key.length>=3){                       // partial typing: only if it points to ONE known description
+    const p=pool.filter(t=>norm(t.description).startsWith(key));
+    if(new Set(p.map(t=>norm(t.description))).size===1)hits=p;
+  }
+  if(!hits.length)return;
+  const hit=hits.slice().sort(newest)[0];
+  const opt=[...sel.options].find(o=>!o.disabled&&o.value===hit.payment_type);
+  if(!opt)return;
+  mine[ctx]=sig;
+  if(sel.value!==opt.value){sel.value=opt.value;anim(ctx);}
+}
+['d','m'].forEach(c=>{
+  const i=$(c+'-desc');if(!i)return;
+  ['input','change','blur','keyup'].forEach(ev=>i.addEventListener(ev,()=>pick(c)));
+});
+const _pk=window.pickAC;
+window.pickAC=function(f,el){_pk(f,el);const c=f.split('-')[0];if(c in mine)pick(c);};
+const _st=window.setType;
+window.setType=function(t,c){_st(t,c);mine[c]='';pick(c);};
+const _fd=window.onFormDateChange;
+window.onFormDateChange=function(c){_fd(c);mine[c]='';pick(c);};
+})();
+</script>
+<!-- ═══════════ PATCH 6C — Income carry-over note · clearer transaction share bar ═══════════ -->
+<style>
+@media(max-width:1023px){
+.rc-share{margin:0 18px 12px}
+.tx-card.rc.has-check .rc-share{margin-left:44px}
+.rc-share-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-size:9.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.rc-share-t span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rc-share-t b{font-family:'Sora',sans-serif;font-size:10.5px;font-weight:800;color:var(--tc,var(--out))}
+.rc-share-bar{height:5px;border-radius:99px;background:var(--border);overflow:hidden}
+.rc-share-bar i{display:block;height:100%;border-radius:99px;background:var(--tc,var(--out));opacity:.85}
+.rc-share.carry .rc-share-t{margin:0}
+}
+</style>
+<script>
+(function(){
+/* ═══ 1) Income card: "+ X carried over" in small text (same as Monthly Report) ═══ */
+['d-inc','m-inc'].forEach(id=>{
+  const v=$(id);if(!v||$(id+'Carry'))return;
+  v.parentElement.insertAdjacentHTML('beforeend',`<div class="carry-note blur" id="${id}Carry"></div>`);
+});
+function incCarry(){
+  const x=mTot(getPeriod());
+  ['d-incCarry','m-incCarry'].forEach(id=>{
+    const e=$(id);if(!e)return;
+    e.textContent=x.carry?`+ ${fN(x.carry)} carried over`:'';
+    e.classList.toggle('blur',!statsVisible);
+  });
+}
+const _render=window.render;
+window.render=function(){_render.apply(this,arguments);incCarry();};
+const _ts=window.toggleStats;
+window.toggleStats=function(){_ts.apply(this,arguments);incCarry();};
+
+/* ═══ 2) Transaction cards: labelled "share of the month" bar instead of the unlabelled weight bar ═══ */
+const LBL={income:'income',outcome:'outcome',savings:'savings'};
+function fixShare(){
+  const p=getPeriod(),tot={income:0,outcome:0,savings:0},byId={};
+  txs().forEach(t=>{
+    if(!t.date||!t.date.startsWith(p))return;
+    byId[String(t.id)]=t;
+    if(isCarry(t))return;
+    tot[t.type]+=Math.abs(+t.amount||0);
+  });
+  const mn=MN[+p.slice(5)-1];
+  document.querySelectorAll('#m-txCards .tx-card.rc').forEach(card=>{
+    const t=byId[card.dataset.id],w=card.querySelector('.rc-weight');
+    if(!t||!w)return;
+    const el=document.createElement('div');
+    if(isCarry(t)){
+      el.className='rc-share carry';
+      el.innerHTML='<div class="rc-share-t"><span>↪ Carried over from last month — not counted as income</span></div>';
+    }else{
+      const a=Math.abs(+t.amount||0),s=tot[t.type]>0?a/tot[t.type]*100:0;
+      const txt=s<1?'<1':s.toFixed(s<10?1:0);
+      el.className='rc-share';
+      el.innerHTML=`<div class="rc-share-t"><span>Share of ${mn} ${LBL[t.type]||t.type}</span><b>${txt}%</b></div><div class="rc-share-bar"><i style="width:${Math.max(2,Math.min(100,s))}%"></i></div>`;
+    }
+    w.replaceWith(el);
+  });
+}
+const _rt=window.renderTable;
+window.renderTable=function(ctx,rows){
+  _rt.apply(this,arguments);
+  if(ctx==='m'){try{fixShare();}catch(e){}}
+};
+render();
+})();
+</script>
+<!-- ═══════════ PATCH 6D — Payee + Description (2 lines) · outcome/savings ratio · compact receipt card ═══════════ -->
+<style>
+/* description = baby grey */
+.rc-note{margin-top:3px;font-size:11px;font-weight:500;color:#b9bdc4;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+#d-txList .has-note{text-decoration:underline dotted #c4c8ce;text-underline-offset:3px;cursor:help}
+#noteTip{position:fixed;z-index:9999;max-width:280px;padding:8px 11px;border-radius:10px;background:#1f2937;color:#d3d6db;font-size:11.5px;font-weight:500;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .12s;word-break:break-word}
+#noteTip.show{opacity:1}
+#noteTip small{display:block;font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;opacity:.55;margin-bottom:2px}
+
+/* PC New Entry: wider Method, narrower Amount */
+@media(min-width:1024px){
+#dForm .grid.grid-cols-2{grid-template-columns:minmax(0,.6fr) minmax(0,1.4fr)!important;gap:8px!important}
+#dForm #d-method{padding-left:8px;padding-right:22px;font-size:12px}
+}
+
+/* mobile receipt card: no share bar, shorter box */
+@media(max-width:1023px){
+.rc-share,.rc-weight{display:none!important}
+.rc-foot{padding:10px 12px 11px 18px;gap:6px}
+.rc-foot .rc-stamp{flex:0 1 auto;min-width:0;max-width:46%}
+.rc-foot .rc-cat{flex:0 1 auto;min-width:0;max-width:34%}
+.rc-acts{gap:5px}
+.rc-acts .rc-rep{padding:4px 8px;font-size:10.5px}
+.rc-acts .bi-btn{width:32px;height:32px}
+@container (max-width:340px){
+  .rc-foot{gap:5px;padding-left:16px;padding-right:10px}
+  .rc-foot .rc-stamp{max-width:40%}
+  .rc-foot .rc-stamp span{font-size:10px}
+  .rc-acts .bi-btn{width:30px;height:30px}
+}
+}
+</style>
+<script>
+(function(){
+/* ═══ helpers: backend keeps ONE field → "Payee(description)"; the app splits it into two ═══ */
+const SPL=/^(.*\S)\s*\(([^()]+)\)\s*$/;
+const cleanNote=s=>String(s||'').replace(/[()]/g,' ').replace(/\s+/g,' ').trim();
+const compose=(p,n)=>{n=cleanNote(n);return n?`${p}(${n})`:p;};
+
+function normRows(){
+  let bills=null;
+  allRows.forEach(r=>{
+    if(r.entry_type!=='transaction'||r._n)return;
+    r._n=true;
+    const d=r.description||'',m=SPL.exec(d);
+    if(!m)return;
+    if(!bills)bills=new Set(allRows.filter(x=>x.entry_type==='bill_meta').map(x=>{try{return bKey((JSON.parse(x.description)||{}).name);}catch{return'';}}));
+    if(bills.has(bKey(d)))return;
+    r.description=m[1].trim();r._note=m[2].trim();
+  });
+}
+
+/* rows restored by Undo (or inserted anywhere) are saved back as Payee(description) */
+const _from=sb.from.bind(sb);
+sb.from=function(t){
+  const q=_from(t);if(t!=='finance_hub')return q;
+  const oi=q.insert.bind(q);
+  const clean=r=>{
+    if(!r||typeof r!=='object'||!Object.keys(r).some(k=>k[0]==='_'))return r;
+    const o={};Object.keys(r).forEach(k=>{if(k[0]!=='_')o[k]=r[k];});
+    if(o.entry_type==='transaction'&&r._note)o.description=compose(o.description,r._note);
+    return o;
+  };
+  q.insert=function(rows,...a){return oi(Array.isArray(rows)?rows.map(clean):clean(rows),...a);};
+  return q;
+};
+
+/* ═══ 1) NEW ENTRY — "Payee" + new "Description" box ═══ */
+['d','m'].forEach(c=>{
+  const box=$(c+'-desc').closest('.ac-wrap').parentElement;
+  box.querySelector('label').textContent='Payee';
+  box.insertAdjacentHTML('afterend',`<div><label class="lbl">Description <span style="text-transform:none;letter-spacing:0;font-weight:500;opacity:.7">(optional)</span></label><input type="text" id="${c}-note" class="fi" placeholder="e.g. Groceries for dinner" autocomplete="off" list="${c}-notes"><datalist id="${c}-notes"></datalist></div>`);
+  const fill=()=>{
+    const p=bKey($(c+'-desc').value),ty=gtype(c),seen=new Set(),out=[];
+    if(p)txs().filter(t=>t._note&&t.type===ty&&bKey(t.description)===p).sort(newest).forEach(t=>{if(!seen.has(t._note)){seen.add(t._note);out.push(t._note);}});
+    $(c+'-notes').innerHTML=out.slice(0,8).map(n=>`<option value="${escH(n)}"></option>`).join('');
+  };
+  ['input','change','blur'].forEach(ev=>$(c+'-desc').addEventListener(ev,fill));
+  c==='d'?window._fillNoteD=fill:window._fillNoteM=fill;
+});
+const _pk=window.pickAC;
+window.pickAC=function(f,el){_pk(f,el);const c=f.split('-')[0];const fn=c==='d'?window._fillNoteD:c==='m'?window._fillNoteM:null;if(fn)fn();};
+const _ra=window.resetAddForm;
+window.resetAddForm=function(c){_ra(c);$(c+'-note').value='';};
+const _ub=window.useBill;
+window.useBill=function(id){_ub(id);const c=isMob()?'m':'d';$(c+'-note').value='';};
+
+window.submitForm=async function(ctx){
+  const btn=$(ctx+'-submitBtn');btn.disabled=true;btn.textContent='Saving…';
+  const type=gtype(ctx),descVal=$(ctx+'-desc').value.trim(),note=cleanNote($(ctx+'-note').value),
+  amtVal=parseFloat($(ctx+'-amount').value),dateVal=$(ctx+'-date').value,catVal=$(ctx+'-category').value,methodVal=$(ctx+'-method').value;
+  const badAmt=isNaN(amtVal)||(type==='income'?amtVal===0:amtVal<=0);
+  const back=()=>{btn.disabled=false;btn.className='sbtn btn-'+type;btn.textContent='Add Transaction';};
+  if(!descVal||badAmt||!dateVal||!catVal){toast('Please fill all fields correctly','error');back();return;}
+  const{data,error}=await sb.from('finance_hub').insert([{entry_type:'transaction',type,category:catVal,description:compose(descVal,note),amount:Math.round(amtVal),payment_type:methodVal,date:dateVal}]).select().single();
+  back();
+  if(error){toast('Error: '+error.message,'error');return;}
+  data.description=descVal;data._note=note;data._n=true;
+  allRows.push(data);render();
+  $(ctx+'-desc').value='';$(ctx+'-note').value='';$(ctx+'-amount').value='';$(ctx+'-date').value=egyptToday();
+  setType('outcome',ctx);toast('Saved ✓','success');
+  if(ctx==='m')switchPage('home');
+};
+
+/* ═══ 2) EDIT BOX — Payee + Description ═══ */
+(function(){
+  const dw=$('e-desc').closest('.ac-wrap').parentElement;
+  dw.querySelector('.dlabel').textContent='Payee';
+  dw.insertAdjacentHTML('afterend','<div style="grid-column:1/-1"><div class="dlabel">Description</div><input type="text" id="e-note" class="fi" placeholder="Optional details" autocomplete="off" disabled></div>');
+})();
+const _od=window.openDetail;
+window.openDetail=function(id){_od(id);const t=allRows.find(r=>String(r.id)===String(id));$('e-note').value=(t&&t._note)||'';};
+const _se=window.setEditable;
+window.setEditable=function(on){_se(on);$('e-note').disabled=!on;};
+window.saveTxEdit=async function(){
+  if(!detailId)return;
+  const btn=$('saveBtn');btn.textContent='Saving…';btn.disabled=true;
+  const p=$('e-desc').value.trim(),note=cleanNote($('e-note').value);
+  const upd={date:$('e-date').value,amount:Math.round(parseFloat($('e-amt').value)),description:compose(p,note),category:$('e-cat').value,payment_type:$('e-pay').value};
+  const{error}=await sb.from('finance_hub').update(upd).eq('id',detailId).select().single();
+  btn.textContent='💾 Save';btn.disabled=false;
+  if(error){toast('Error','error');return;}
+  const i=allRows.findIndex(r=>r.id===detailId);
+  if(i>=0)allRows[i]={...allRows[i],...upd,description:p,_note:note,_n:true};
+  render();openDetail(detailId);toast('Updated ✓','success');
+};
+
+/* ═══ 3) HISTORY — mobile: 2 lines + compact card · PC: hover on the payee ═══ */
+const tip=document.createElement('div');tip.id='noteTip';document.body.appendChild(tip);
+function noteMap(){const m={};txs().forEach(t=>{if(t._note)m[String(t.id)]=t._note;});return m;}
+function decorate(ctx){
+  const nm=noteMap();
+  if(ctx==='m'){
+    document.querySelectorAll('#m-txCards .tx-card.rc').forEach(card=>{
+      const n=nm[card.dataset.id],ti=card.querySelector('.rc-title');
+      if(n&&ti&&!card.querySelector('.rc-note'))ti.insertAdjacentHTML('afterend',`<div class="rc-note">${escH(n)}</div>`);
+      /* remove the grey "share of" bar */
+      card.querySelectorAll('.rc-share,.rc-weight').forEach(x=>x.remove());
+      /* category chip → next to the method */
+      const foot=card.querySelector('.rc-foot'),cat=card.querySelector('.rc-sub .rc-cat'),st=card.querySelector('.rc-stamp');
+      if(foot&&cat&&st)st.after(cat);
+      /* repeat counter → next to the bell */
+      const acts=card.querySelector('.rc-acts'),rep=card.querySelector('.rc-rep');
+      if(acts&&rep&&rep.parentNode!==acts)acts.prepend(rep);
+    });
+  }else{
+    document.querySelectorAll('#d-txList tr.tx-row').forEach(tr=>{
+      const n=nm[tr.dataset.id],c=tr.children[2],dv=c&&c.firstElementChild;
+      if(n&&dv){dv.classList.add('has-note');dv.dataset.note=n;}
+    });
+  }
+}
+const _rt=window.renderTable;
+window.renderTable=function(ctx){_rt.apply(this,arguments);try{decorate(ctx);}catch(e){}};
+const tb=$('d-txList'),hide=()=>tip.classList.remove('show');
+tb.addEventListener('mouseover',e=>{
+  const el=e.target.closest('[data-note]');if(!el){hide();return;}
+  tip.innerHTML='<small>Description</small>'+escH(el.dataset.note);
+  const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  let x=Math.max(10,Math.min(r.left,innerWidth-w-10)),y=r.bottom+6;
+  if(y+h>innerHeight-10)y=r.top-h-6;
+  tip.style.left=x+'px';tip.style.top=y+'px';tip.classList.add('show');
+});
+tb.addEventListener('mouseleave',hide);
+window.addEventListener('scroll',hide,{passive:true,capture:true});
+
+/* ═══ 4) RATIO in small grey text on Outcome + Savings cards ═══ */
+['d-out','m-out','d-sav','m-sav'].forEach(id=>{
+  const v=$(id);if(v&&!$(id+'Ratio'))v.parentElement.insertAdjacentHTML('beforeend',`<div class="carry-note blur" id="${id}Ratio"></div>`);
+});
+const pcs=v=>v.toFixed(v<10?1:0)+'%';
+function ratios(){
+  const x=mTot(getPeriod());
+  [['out',x.out],['sav',x.sav]].forEach(([k,v])=>['d-','m-'].forEach(p=>{
+    const e=$(p+k+'Ratio');if(!e)return;
+    e.textContent=x.inc>0?`${pcs(v/x.inc*100)} of income`:'no income yet';
+    e.classList.toggle('blur',!statsVisible);
+  }));
+}
+
+/* ═══ wiring ═══ */
+const _r=window.render;
+window.render=function(){normRows();const r=_r.apply(this,arguments);ratios();return r;};
+const _ts=window.toggleStats;
+window.toggleStats=function(){_ts.apply(this,arguments);ratios();};
+render();
+})();
+</script>
 </body>
 </html>
