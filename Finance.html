@@ -4457,5 +4457,101 @@ window.toggleStats=function(){_ts.apply(this,arguments);ratios();};
 render();
 })();
 </script>
+<!-- ═══════════ PATCH 6E — paste right before </body> (after Patch 6D) ═══════════ -->
+<style>
+/* history: Description coloured by type (income green · outcome red · savings orange) */
+.rc-note{font-weight:600;color:var(--tc,var(--out));opacity:.9}
+.tx-card.rc.t-income .rc-note{color:#1f9d45}
+.tx-card.rc.t-outcome .rc-note{color:#e0281e}
+.tx-card.rc.t-savings .rc-note{color:#d97706}
+
+/* category box = same height as the method stamp */
+@media(max-width:1023px){
+.rc-foot .rc-cat{display:block;box-sizing:border-box;height:33px;line-height:30px;padding:0 11px;border-width:1.5px;border-radius:10px;font-size:11px;font-weight:700}
+/* bolder date */
+.rc-date{font-weight:800;font-size:11px}
+}
+</style>
+<script>
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+
+/* ═══ 1) "+ -4,740" → "− 4,740 carried over" (Income card, Net Balance note, Monthly Report) ═══ */
+/* ── CARRY-OVER FIX ──
+   Before: the offset entry created by ⇄ Move ("Remaining of Nov moved to Dec", −3,000) was ALSO counted as carry-in,
+   so November's carry-in became −1,000 + −3,000 = −4,000.
+   Now: real carry-in (what came from last month) and "moved out" (what you sent to next month) are separate.
+   Closing balance is unchanged: carry-in + moved-out + income − outcome − savings. */
+const isMoved=t=>isCarry(t)&&/moved to/i.test(t.description||'');
+window.mTot=function(p){
+  let carry=0,moved=0,inc=0,out=0,sav=0,n=0;
+  txs().forEach(t=>{
+    if(!t.date||!t.date.startsWith(p))return;n++;const a=+t.amount;
+    if(t.type==='income'){if(isCarry(t))(isMoved(t)?moved+=a:carry+=a);else inc+=a;}
+    else if(t.type==='outcome')out+=a;else if(t.type==='savings')sav+=a;
+  });
+  return{carry,moved,inc,out,sav,n,close:carry+moved+inc-out-sav};
+};
+function carryTxt(v){return v<0?`− ${fN(-v)} carried over`:`+ ${fN(v)} carried over`;}
+function fixCarry(){
+  const x=mTot(getPeriod());
+  ['d-incCarry','m-incCarry'].forEach(id=>{const e=$(id);if(e)e.textContent=x.carry?carryTxt(x.carry):'';});
+  const mv=x.moved?(x.moved<0?`${fN(-x.moved)} moved to next month`:`${fN(x.moved)} deficit moved to next month`):'';
+  const parts=[x.carry?'incl. '+carryTxt(x.carry):'',mv].filter(Boolean).join(' · ');
+  ['d-carryNote','m-carryNote'].forEach(id=>{const e=$(id);if(e)e.textContent=parts;});
+}
+const _r=window.render;
+window.render=function(){const r=_r.apply(this,arguments);fixCarry();return r;};
+const _dm=window.drawMC;
+if(_dm)window.drawMC=function(){_dm.apply(this,arguments);const b=$('mc-body');if(b)b.innerHTML=b.innerHTML.replace(/\+ -(\d)/g,'− $1');};
+
+/* ═══ 2) Description box: suggestions from previous saved notes (same as Payee) + auto Method ═══ */
+function anim(c){
+  const sel=$(c+'-method');if(!sel)return;
+  const lbl=sel.parentElement.querySelector('label');
+  [[sel,'m-auto'],[lbl,'lbl-auto']].forEach(([el,k])=>{if(!el)return;el.classList.remove(k);void el.offsetWidth;el.classList.add(k);clearTimeout(el._at3);el._at3=setTimeout(()=>el.classList.remove(k),1400);});
+}
+['d','m'].forEach(c=>{
+  const inp=$(c+'-note');if(!inp)return;
+  inp.removeAttribute('list');
+  const wrap=document.createElement('div');wrap.className='ac-wrap';
+  inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(inp);
+  const ac=document.createElement('div');ac.id=c+'-note-ac';ac.className='ac-list';wrap.appendChild(ac);
+
+  const cands=()=>{
+    const p=norm($(c+'-desc').value),ty=gtype(c),q=norm(inp.value),seen=new Set(),out=[];
+    txs().filter(t=>t._note&&t.type===ty&&(!p||norm(t.description)===p)).sort(newest).forEach(t=>{
+      const k=norm(t._note);if(seen.has(k)||k===q||(q&&!k.includes(q)))return;seen.add(k);out.push(t._note);});
+    return out.slice(0,6);
+  };
+  const show=()=>{
+    const L=cands();
+    if(!L.length){ac.classList.remove('open');ac.innerHTML='';return;}
+    ac.innerHTML=L.map(n=>`<div class="ac-item" data-v="${escH(n)}">${escH(n)}</div>`).join('');
+    ac.classList.add('open');
+  };
+  const close=()=>{ac.classList.remove('open');ac.innerHTML='';};
+  /* method = the one used last time with this Payee + Description */
+  const autoM=()=>{
+    const key=norm(inp.value);if(!key)return;
+    const ty=gtype(c),p=norm($(c+'-desc').value),sel=$(c+'-method');if(!sel)return;
+    const pool=txs().filter(t=>t.type===ty&&t.payment_type&&norm(t._note)===key).sort(newest);
+    const hit=pool.find(t=>norm(t.description)===p)||pool[0];if(!hit)return;
+    const opt=[...sel.options].find(o=>!o.disabled&&o.value===hit.payment_type);
+    if(opt&&sel.value!==opt.value){sel.value=opt.value;anim(c);}
+  };
+  inp.addEventListener('focus',show);
+  inp.addEventListener('input',()=>{show();autoM();});
+  inp.addEventListener('change',autoM);
+  inp.addEventListener('blur',()=>setTimeout(()=>{close();autoM();},150));
+  ac.addEventListener('mousedown',e=>{
+    const it=e.target.closest('.ac-item');if(!it)return;
+    e.preventDefault();inp.value=it.dataset.v;close();autoM();
+  });
+});
+
+render();
+})();
+</script>
 </body>
 </html>
