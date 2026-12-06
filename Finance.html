@@ -4870,6 +4870,25 @@ render();
 <style>
 /* side bar follows the selected type: All = blue · Outcome = red · Income = green · Savings = orange */
 #d-fp::before,#m-fp::before{background:var(--fc,var(--bal))!important;transition:background .25s}
+/* mobile: original panel (search / period+category / dotted line / types) — type bar is segmented, Clear sits beside it */
+@media(max-width:1023px){
+#m-fp .fp-foot{display:flex;align-items:center;gap:8px;padding:10px 12px 11px 16px}
+#m-fp .fp-chips{flex:1 1 0;min-width:0}
+#m-fp .fp-chips>div{display:flex!important;gap:4px!important;overflow:visible!important;padding:0!important}
+#m-fp .fp-clr{flex:0 0 auto}
+#m-fp .fp-clr .date-clear-btn{height:34px;padding:0 10px;font-size:10.5px}
+}
+/* compact type chips whenever the filter panel is narrow (phones AND narrow PC windows): ▼ Out 25 */
+#d-fp,#m-fp{container-type:inline-size}
+@container (max-width:720px){
+.fchip{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;justify-content:center;gap:3px;padding:8px 5px!important;font-size:0!important;transition:flex-grow .25s}
+.fchip::before{font-size:11px;line-height:1}
+.fchip[data-t=all]::before{content:"●";color:var(--bal)}
+.fchip:not(.active)::after{content:attr(data-s) " " attr(data-n);font-size:10px;font-weight:800;padding:0;background:none;color:var(--muted)}
+.fchip.active{flex-grow:1.7;font-size:11px!important}
+.fchip.active::before{color:#fff}
+.fchip.active::after{content:attr(data-n);font-size:9.5px;padding:1px 6px}
+}
 /* hover popover for the repeated amounts */
 #repTip{position:fixed;z-index:9999;min-width:190px;max-width:300px;padding:9px 12px;border-radius:12px;background:#1f2937;color:#d3d6db;font-size:11.5px;font-weight:500;line-height:1.5;box-shadow:0 10px 28px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .12s}
 #repTip.show{opacity:1}
@@ -4937,6 +4956,9 @@ const hi=(s,q)=>{if(!q)return escH(s);const i=s.toLowerCase().indexOf(q);if(i<0)
   search.placeholder='Search payee, description, category, method…';
   ['d','m'].forEach(c=>{const s=$(c+'-pmode');if(s&&s.options[0])s.options[0].text='📅 Whole month';});
 })();
+
+/* short names for the compact chips */
+(function(){const S={all:'All',outcome:'Out',income:'Inc',savings:'Sav'};document.querySelectorAll('.fchip').forEach(c=>{c.dataset.s=S[c.dataset.t]||c.textContent.trim();});})();
 
 /* ═══ 1b) side bar colour follows the type chips (PC + mobile) ═══ */
 (function(){
