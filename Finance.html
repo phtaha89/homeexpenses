@@ -4553,5 +4553,482 @@ function anim(c){
 render();
 })();
 </script>
+<!-- ═══════════ PATCH 6F — paste right before </body> (after Patch 6E) ═══════════
+ 1) Description box: blue match-highlight suggestions (same as Payee)
+ 2) History filter card redesigned as a "receipt" panel (mobile) + tidy rows (PC)
+ 3) Period list: Whole month · Daily · Weekly · Custom (always inside the selected month)
+ 4) PC "Repeated" box now shows the amounts + total
+ 5) "Payee (Description)" in Excel exports, Annual Report and Monthly Report
+-->
+<style>
+/* ── note text used in reports ── */
+.pn-note{color:var(--bal);font-weight:600;font-size:.92em}
+.pn-sub{display:block;margin-top:2px;font-size:9px;font-weight:600;color:var(--bal);white-space:normal}
+
+/* ── type chips: icon + live count (text content stays untouched) ── */
+.fchip{display:inline-flex;align-items:center;gap:5px}
+.fchip[data-t=outcome]::before{content:"▼";font-size:8px;color:var(--out)}
+.fchip[data-t=income]::before{content:"▲";font-size:8px;color:var(--inc)}
+.fchip[data-t=savings]::before{content:"◆";font-size:8px;color:var(--sav)}
+.fchip[data-n]::after{content:attr(data-n);font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:rgba(0,0,0,.07)}
+.fchip.active::before{color:#fff}
+.fchip.active[data-n]::after{background:rgba(255,255,255,.28)}
+.fchip[data-t=outcome].active{background:var(--out);border-color:var(--out)}
+.fchip[data-t=income].active{background:var(--inc);border-color:var(--inc)}
+.fchip[data-t=savings].active{background:var(--sav);border-color:var(--sav)}
+
+/* ── period controls ── */
+.pf-sub{display:none;align-items:center;gap:6px;min-width:0}
+.pf-day{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.pf-day .date-fi{flex:1;min-width:0}
+.pf-ar{width:34px;height:34px;flex-shrink:0;border-radius:10px;border:1px solid var(--bal-soft);background:var(--bal-bg);color:var(--bal);font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
+.pf-ar:active{transform:scale(.92)}
+.pf-week{flex:1;min-width:0;font-size:12px}
+#d-pwrap{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+#d-pwrap .date-clear-btn{margin-left:auto}
+
+/* ── PC: repeated box with amounts ── */
+#d-repBox{flex-shrink:1!important;min-width:0;max-width:62%}
+#d-repAmts{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;font-weight:700;color:var(--muted)}
+#d-repAmts b{color:var(--text);font-family:Sora,sans-serif}
+
+/* ── mobile: receipt-style filter panel ── */
+@media(max-width:1023px){
+#page-history>.card.fp-old{display:none}
+.fp{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--sh);margin-bottom:12px;overflow:hidden}
+.fp::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--bal)}
+.fp-top{display:flex;flex-direction:column;gap:8px;padding:12px 12px 12px 16px}
+.fp-top>div{flex:none!important}
+.fp-s>div,.fp-s{width:100%}
+.fp-row{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:8px}
+.fp-row .fi{width:100%;height:40px;font-size:12px}
+.fp-custom{display:none;grid-template-columns:1fr 1fr;gap:8px;padding:8px;border-radius:10px;background:rgba(0,0,0,.025)}
+.fp-custom>div{min-width:0}
+.fp-tear{position:relative;height:0;border-top:1.5px dashed var(--border2)}
+.fp-tear::before,.fp-tear::after{content:"";position:absolute;top:-10.5px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:1px solid var(--border)}
+.fp-tear::before{left:-10px}.fp-tear::after{right:-10px}
+.fp-foot{display:flex;align-items:center;gap:8px;padding:10px 12px 11px 16px}
+.fp-chips{flex:1;min-width:0}
+.fp-foot .date-clear-btn{flex-shrink:0}
+.fp .fchip{padding:6px 10px;font-size:11px}
+}
+</style>
+<script>
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+const pad=n=>String(n).padStart(2,'0');
+const full=t=>t._note?`${t.description||''} (${t._note})`:(t.description||'');
+const nspan=n=>` <span class="pn-note">(${escH(n)})</span>`;
+const lastD=p=>{const[y,m]=p.split('-').map(Number);return new Date(y,m,0).getDate();};
+
+/* ═══════════════ 1) DESCRIPTION BOX — blue highlighted suggestions ═══════════════ */
+function anim(c){
+  const sel=$(c+'-method');if(!sel)return;
+  const lbl=sel.parentElement.querySelector('label');
+  [[sel,'m-auto'],[lbl,'lbl-auto']].forEach(([el,k])=>{if(!el)return;el.classList.remove(k);void el.offsetWidth;el.classList.add(k);clearTimeout(el._at4);el._at4=setTimeout(()=>el.classList.remove(k),1400);});
+}
+const hi=(s,q)=>{if(!q)return escH(s);const i=s.toLowerCase().indexOf(q);if(i<0)return escH(s);return escH(s.slice(0,i))+'<mark>'+escH(s.slice(i,i+q.length))+'</mark>'+escH(s.slice(i+q.length));};
+['d','m'].forEach(c=>{
+  const o1=$(c+'-note'),o2=$(c+'-note-ac');if(!o1||!o2)return;
+  const inp=o1.cloneNode(true);o1.replaceWith(inp);          // clone = drops the old listeners
+  const ac=o2.cloneNode(false);o2.replaceWith(ac);
+  const cands=q=>{
+    const p=norm($(c+'-desc').value),ty=gtype(c),seen=new Set(),out=[];
+    txs().filter(t=>t._note&&t.type===ty&&(!p||norm(t.description)===p)).sort(newest).forEach(t=>{
+      const k=norm(t._note);if(seen.has(k)||k===q||(q&&!k.includes(q)))return;seen.add(k);out.push(t._note);});
+    return out.slice(0,6);
+  };
+  const close=()=>{ac.classList.remove('open');ac.innerHTML='';};
+  const show=()=>{
+    const q=norm(inp.value),L=cands(q);
+    if(!L.length){close();return;}
+    ac.innerHTML=L.map(n=>`<div class="ac-item" data-v="${escH(n)}">${hi(n,q)}</div>`).join('');
+    ac.classList.add('open');
+  };
+  const autoM=()=>{
+    const key=norm(inp.value);if(!key)return;
+    const ty=gtype(c),p=norm($(c+'-desc').value),sel=$(c+'-method');if(!sel)return;
+    const pool=txs().filter(t=>t.type===ty&&t.payment_type&&norm(t._note)===key).sort(newest);
+    const hit=pool.find(t=>norm(t.description)===p)||pool[0];if(!hit)return;
+    const opt=[...sel.options].find(o=>!o.disabled&&o.value===hit.payment_type);
+    if(opt&&sel.value!==opt.value){sel.value=opt.value;anim(c);}
+  };
+  inp.addEventListener('focus',show);
+  inp.addEventListener('input',()=>{show();autoM();});
+  inp.addEventListener('change',autoM);
+  inp.addEventListener('blur',()=>setTimeout(()=>{close();autoM();},150));
+  ac.addEventListener('mousedown',e=>{const it=e.target.closest('.ac-item');if(!it)return;e.preventDefault();inp.value=it.dataset.v;close();autoM();});
+});
+
+/* ═══════════════ 2 + 3) FILTER PANEL + PERIOD LIST ═══════════════ */
+const PM={mode:'month',day:'',week:1};
+const MODES=[['month','🗓 Whole month'],['day','☀️ Daily'],['week','📆 Weekly'],['custom','🎯 Custom range']];
+const weekRange=(p,w)=>{const dim=lastD(p);return[(w-1)*7+1,w===4?dim:Math.min(dim,w*7)];};
+const defDay=p=>{const t=egyptToday();return t.startsWith(p)?t:p+'-01';};
+const defWeek=p=>{const t=egyptToday();return t.startsWith(p)?Math.min(4,Math.ceil(+t.slice(8)/7)):1;};
+const setDates=(f,t)=>['d','m'].forEach(c=>{const a=$(c+'-dateFrom'),b=$(c+'-dateTo');if(a)a.value=f;if(b)b.value=t;});
+const clearDates=()=>setDates('','');
+function applyPeriod(){
+  const p=getPeriod();if(!p)return;
+  if(PM.mode==='day'){if(!PM.day||!PM.day.startsWith(p))PM.day=defDay(p);setDates(PM.day,PM.day);}
+  else if(PM.mode==='week'){const[a,b]=weekRange(p,PM.week);setDates(p+'-'+pad(a),p+'-'+pad(b));}
+  else if(PM.mode==='month')clearDates();
+}
+function setMode(v){
+  PM.mode=v;
+  if(v==='day'&&!(PM.day||'').startsWith(getPeriod()))PM.day=defDay(getPeriod());
+  if(v==='week')PM.week=defWeek(getPeriod());
+  if(v==='month')clearDates();else if(v!=='custom')applyPeriod();
+  render();
+}
+function mkMode(c){
+  const s=document.createElement('select');s.id=c+'-pmode';s.className='fi';s.style.fontSize='12px';
+  s.innerHTML=MODES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  s.onchange=()=>setMode(s.value);return s;
+}
+function mkSub(c){
+  const d=document.createElement('div');d.className='pf-sub';d.id=c+'-psub';
+  d.innerHTML=`<div class="pf-day" id="${c}-pdayw"><button type="button" class="pf-ar" data-k="-1">‹</button><input type="date" id="${c}-pday" class="date-fi"><button type="button" class="pf-ar" data-k="1">›</button></div><select id="${c}-pweek" class="fi pf-week"></select>`;
+  d.querySelector('input').onchange=e=>{const v=e.target.value;if(v&&v.startsWith(getPeriod())){PM.day=v;applyPeriod();render();}else paintP();};
+  d.querySelectorAll('.pf-ar').forEach(b=>b.onclick=()=>{
+    const x=new Date((PM.day||defDay(getPeriod()))+'T00:00:00');x.setDate(x.getDate()+(+b.dataset.k));
+    const s=x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate());
+    if(s.startsWith(getPeriod())){PM.day=s;applyPeriod();render();}
+  });
+  d.querySelector('select').onchange=e=>{PM.week=+e.target.value;applyPeriod();render();};
+  return d;
+}
+/* ── mobile panel ── */
+(function(){
+  const hist=$('page-history'),old=hist&&hist.querySelector(':scope>.card');if(!old||$('m-fp'))return;
+  const searchW=$('m-search').parentElement,cat=$('m-catFilter'),fromW=$('m-dateFrom').parentElement,toW=$('m-dateTo').parentElement,
+        clr=old.querySelector('.date-clear-btn'),chips=old.querySelector('.fchip').parentElement;
+  const fp=document.createElement('div');fp.className='fp';fp.id='m-fp';
+  fp.innerHTML='<div class="fp-top"><div class="fp-s"></div><div class="fp-row"><div class="fp-m"></div><div class="fp-c"></div></div><div class="fp-subw"></div><div class="fp-custom" id="m-pcustom"></div></div><div class="fp-tear"></div><div class="fp-foot"><div class="fp-chips"></div><div class="fp-clr"></div></div>';
+  fp.querySelector('.fp-s').appendChild(searchW);searchW.style.flex='none';
+  fp.querySelector('.fp-m').appendChild(mkMode('m'));
+  fp.querySelector('.fp-c').appendChild(cat);
+  fp.querySelector('.fp-subw').appendChild(mkSub('m'));
+  const cu=fp.querySelector('#m-pcustom');cu.appendChild(fromW);cu.appendChild(toW);
+  fp.querySelector('.fp-chips').appendChild(chips);chips.style.paddingBottom='0';
+  clr.textContent='✕ Clear';fp.querySelector('.fp-clr').appendChild(clr);
+  old.classList.add('fp-old');old.parentNode.insertBefore(fp,old);
+})();
+/* ── PC row ── */
+(function(){
+  const dr=document.querySelector('#dMain .date-range-wrap');if(!dr||$('d-pwrap'))return;
+  const w=document.createElement('div');w.id='d-pwrap';
+  const m=mkMode('d');m.style.width='170px';w.appendChild(m);w.appendChild(mkSub('d'));
+  const clr=dr.querySelector('.date-clear-btn');if(clr)w.appendChild(clr);
+  dr.parentNode.insertBefore(w,dr);dr.style.display='none';
+})();
+document.querySelectorAll('.fchip').forEach(c=>{c.dataset.t=c.textContent.trim().toLowerCase();});
+
+let lastWeekSig='';
+function paintP(){
+  const p=getPeriod();if(!p)return;
+  const[y,mo]=p.split('-').map(Number),dim=lastD(p),sig=p+'|'+egyptToday();
+  ['d','m'].forEach(c=>{
+    const ms=$(c+'-pmode');if(!ms)return;ms.value=PM.mode;
+    const sub=$(c+'-psub'),dw=$(c+'-pdayw'),wk=$(c+'-pweek'),day=$(c+'-pday');
+    sub.style.display=(PM.mode==='day'||PM.mode==='week')?'flex':'none';
+    dw.style.display=PM.mode==='day'?'flex':'none';wk.style.display=PM.mode==='week'?'block':'none';
+    day.min=p+'-01';day.max=p+'-'+pad(dim);day.value=(PM.day||'').startsWith(p)?PM.day:'';
+    if(lastWeekSig!==sig||!wk.options.length){
+      const t=egyptToday(),cw=t.startsWith(p)?defWeek(p):0;
+      wk.innerHTML=[1,2,3,4].map(w=>{const[a,b]=weekRange(p,w);return`<option value="${w}">Week ${w} · ${a}–${b} ${MN[mo-1]}${w===cw?' (now)':''}</option>`;}).join('');
+    }
+    wk.value=PM.week;
+    ['dateFrom','dateTo'].forEach(k=>{const e=$(c+'-'+k);if(e){e.min=p+'-01';e.max=p+'-'+pad(dim);}});
+  });
+  lastWeekSig=sig;
+  const cu=$('m-pcustom');if(cu)cu.style.display=PM.mode==='custom'?'grid':'none';
+  const dr=document.querySelector('#dMain .date-range-wrap');if(dr)dr.style.display=PM.mode==='custom'?'flex':'none';
+  /* live counts on the type chips */
+  const tx=txs().filter(t=>t.date&&t.date.startsWith(p));
+  document.querySelectorAll('.fchip').forEach(ch=>{const k=ch.dataset.t;ch.dataset.n=k==='all'?tx.length:tx.filter(t=>t.type===k).length;});
+}
+let lastP='';
+const _r=window.render;
+window.render=function(){
+  const p=getPeriod(),c=isMob()?'m':'d';
+  if(p){
+    if(p!==lastP){
+      if(lastP&&PM.mode==='custom')clearDates();
+      lastP=p;if(PM.mode==='day'||PM.mode==='week')applyPeriod();
+    }else if((PM.mode==='day'||PM.mode==='week')&&$(c+'-dateFrom')&&!$(c+'-dateFrom').value){PM.mode='month';clearDates();}
+  }
+  const r=_r.apply(this,arguments);
+  try{paintP();}catch(e){}
+  return r;
+};
+/* anything that clears the filters also resets the period list */
+['clearAllFilters','resetHistoryFilters'].forEach(n=>{const f=window[n];if(f)window[n]=function(){PM.mode='month';return f.apply(this,arguments);};});
+const _fc=window.fbarClear;
+if(_fc)window.fbarClear=function(k){if(k==='date'||k==='all')PM.mode='month';return _fc.apply(this,arguments);};
+
+/* ═══════════════ 4) PC "REPEATED" BOX — amounts ═══════════════ */
+(function(){
+  const box=$('d-repBox'),tb=$('d-txList');if(!box||!tb)return;
+  if(!$('d-repAmts'))$('d-repN').insertAdjacentHTML('afterend','<span id="d-repAmts"></span>');
+  tb.addEventListener('mouseover',e=>{
+    const tr=e.target.closest('tr.tx-row');if(!tr)return;
+    const t=txs().find(x=>String(x.id)===String(tr.dataset.id));if(!t)return;
+    const m=String(t.date).slice(0,7);
+    const L=txs().filter(x=>x.date&&x.date.startsWith(m)&&x.type===t.type&&bKey(x.category)===bKey(t.category)&&bKey(x.description)===bKey(t.description)).sort((a,b)=>a.date.localeCompare(b.date));
+    const A=L.map(x=>Math.abs(Math.round(+x.amount||0))),tot=A.reduce((s,v)=>s+v,0),el=$('d-repAmts');
+    const shown=A.slice(0,5).map(fN).join(' + ')+(A.length>5?` … +${A.length-5}`:'');
+    el.innerHTML=A.length>1?`${shown} = <b>${fN(tot)} EGP</b>`:`<b>${fN(tot)} EGP</b>`;
+    box.title=`"${t.description}" · ${t.category} — ${L.length} time${L.length===1?'':'s'} this month, total ${fN(tot)} EGP\n`+L.map(x=>`${x.date.slice(8)}/${x.date.slice(5,7)}  ${fN(Math.abs(Math.round(+x.amount||0)))}`+(x._note?`  (${x._note})`:'')).join('\n')+'\nDouble-click to filter';
+  });
+})();
+
+/* ═══════════════ 5) "Payee (Description)" in Excel + reports ═══════════════ */
+ARG.full=t=>full(t);
+/* — monthly Excel — */
+window.exportExcel=function(){
+  const period=getPeriod(),rows=txs().filter(t=>t.date&&t.date.startsWith(period));
+  if(!rows.length){toast('No data to export','info');return;}
+  const data=[['التاريخ','الوصف / الجهة','النوع','الفئة','طريقة الدفع','المبلغ (EGP)']];
+  rows.sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(t=>{data.push([t.date.split('-').reverse().join('/'),full(t),t.type==='income'?'دخل':t.type==='outcome'?'مصروف':'مدخرات',t.category||'',t.payment_type||'',+t.amount]);});
+  const ti=rows.filter(r=>r.type==='income').reduce((s,r)=>s+ +r.amount,0),to=rows.filter(r=>r.type==='outcome').reduce((s,r)=>s+ +r.amount,0),ts=rows.filter(r=>r.type==='savings').reduce((s,r)=>s+ +r.amount,0);
+  data.push([],['',' ','','','إجمالي الدخل',ti],['',' ','','','إجمالي المصروف',to],['',' ','','','إجمالي المدخرات',ts],['',' ','','','صافي الرصيد',ti-to-ts]);
+  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:12},{wch:42},{wch:12},{wch:20},{wch:16},{wch:16}];ws['!sheetView']=[{rightToLeft:true}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'تقرير مالي');
+  const[yr,mo]=period.split('-'),arM=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+  XLSX.writeFile(wb,`Taha_Finance_${arM[+mo-1]}_${yr}.xlsx`);toast('Excel exported ✓','success');
+};
+/* — annual Excel — */
+window.arExport=function(){
+  const R=txs().filter(t=>t.date&&t.date.startsWith(arYear+'-'));
+  if(!R.length){toast('No data to export','info');return;}
+  const wb=XLSX.utils.book_new(),add=(n,d)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),n);
+  const M=[['Month','Carry-in','Income','Outcome','Savings','Closing']];
+  for(let m=1;m<=12;m++){const x=mTot(`${arYear}-${String(m).padStart(2,'0')}`);M.push([MN[m-1],x.carry,x.inc,x.out,x.sav,x.close]);}
+  add('Monthly',M);
+  const grp=(n,type,fn)=>add(n,[['Name','Total','Count','Avg','Max',...MN],...agg(R.filter(t=>t.type===type&&!isCarry(t)),fn).map(x=>[x.name,x.total,x.cnt,Math.round(x.total/x.cnt),x.max,...x.mo])]);
+  grp('Out by Category','outcome',ARG.category);grp('Out by Payee','outcome',ARG.description);
+  grp('Out by Payee (Desc)','outcome',ARG.full);
+  grp('Out by Method','outcome',ARG.method);grp('Out by Method Group','outcome',ARG.mgroup);
+  grp('Out by Cat+Payee','outcome',ARG.cd);grp('Income by Source','income',ARG.description);grp('Savings','savings',ARG.description);
+  add('All Transactions',[['Date','Type','Category','Payee (Description)','Method','Amount','Carry-over?'],...R.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,t.type,t.category,full(t),t.payment_type,+t.amount,isCarry(t)?'yes':''])]);
+  XLSX.writeFile(wb,`Taha_Annual_Report_${arYear}.xlsx`);toast('Annual report exported ✓','success');
+};
+/* — annual report screen — */
+window.arDrill=function(i){
+  const r=$('ar-d'+i);
+  if(r.style.display!=='none'){r.style.display='none';return;}
+  const x=window._arG[i];
+  r.firstElementChild.innerHTML='<div style="max-height:220px;overflow:auto;background:var(--bg);border-radius:8px;padding:6px 10px;white-space:normal">'+
+  x.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div style="display:flex;gap:8px;justify-content:space-between;font-size:10px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);flex:0 0 62px">${t.date.split('-').reverse().join('/')}</span><span style="flex:1;min-width:0">${escH(t.description)}${t._note?nspan(t._note):''} <span style="color:var(--muted)">· ${escH(t.category)} · ${escH(t.payment_type)}</span></span><b>${fN(+t.amount)}</b></div>`).join('')+'</div>';
+  r.style.display='';
+};
+function noteIx(){const ix={};txs().forEach(t=>{if(t._note&&t.date){const k=t.date+'|'+escH(t.description||'—')+'|'+fN(+t.amount);if(!ix[k])ix[k]=t._note;}});return ix;}
+/* "Top expenses" rows (Annual Top 10 + Monthly Top 5): payee + date + amount */
+function enhTop(html){
+  const ix=noteIx();
+  return html.replace(/<span style="min-width:0">([^<]*?) (<span style="color:var\(--muted\);font-size:9px">)(\d\d)\/(\d\d)\/(\d{4})( · [^<]*<\/span><\/span><b style="[^"]*">)([^<]*?) EGP<\/b>/g,
+    (m0,pay,sp,dd,mm,yy,rest,amt)=>{const n=ix[`${yy}-${mm}-${dd}|${pay}|${amt}`];return n?m0.replace(pay+' '+sp,pay+nspan(n)+' '+sp):m0;});
+}
+const _ad=window.arDraw;
+window.arDraw=function(){
+  _ad.apply(this,arguments);
+  if(arTab==='bd'){
+    const sel=[...$('ar-body').querySelectorAll('select')].find(s=>/arSet\('g'/.test(s.getAttribute('onchange')||''));
+    if(sel&&![...sel.options].some(o=>o.value==='full')){sel.add(new Option('By Payee (Description)','full'));}
+    if(sel&&arGroup==='full')sel.value='full';
+  }else if(arTab==='in'){$('ar-body').innerHTML=enhTop($('ar-body').innerHTML);}
+};
+/* — monthly report screen — */
+function enhMC(html,m){
+  const ix=noteIx(),notes={};
+  txs().forEach(t=>{if(t._note&&t.type==='outcome'&&t.date&&t.date.startsWith(m)){const k=escH(t.description||'—');(notes[k]=notes[k]||new Set()).add(t._note);}});
+  html=enhTop(html);
+  /* drill-down rows */
+  html=html.replace(/(<span style="color:var\(--muted\);flex:0 0 40px">(\d\d)\/(\d\d)<\/span><span style="flex:1;min-width:0">)([^<]*)( <span style="color:var\(--muted\)">· [^<]*<\/span><\/span><b>)([^<]*)(<\/b>)/g,
+    (m0,pre,dd,mm,pay,post,amt,end)=>{const n=ix[`${m.slice(0,4)}-${mm}-${dd}|${pay}|${amt}`];return pre+pay+(n?nspan(n):'')+post+amt+end;});
+  /* "By description / payee" table: list the notes under the payee */
+  html=html.replace(/(<td style="font-weight:700;white-space:normal;max-width:180px">)([^<]*)(<\/td><td style="color:var\(--muted\)">)/g,
+    (m0,a,pay,b)=>{const s=notes[pay];return s&&s.size?a+pay+`<span class="pn-sub">(${[...s].map(escH).join(' · ')})</span>`+b:m0;});
+  return html;
+}
+const _dm=window.drawMC;
+if(_dm)window.drawMC=function(){_dm.apply(this,arguments);const b=$('mc-body');if(b)b.innerHTML=enhMC(b.innerHTML,$('mc-m').value);};
+
+render();
+})();
+</script>
+<!-- ═══════════ PATCH 6G (revised) — REPLACES the previous 6G. Paste right before </body>, after Patch 6F ═══════════
+ 1) PC History filters = receipt panel (same look as the mobile one):
+      row 1 : Search · Clear All · Categories
+      row 2 : Period list + (Day picker / Week list / From–To) stretching to fill the row
+      dotted tear line
+      row 3 : All · Outcome · Income · Savings · Repeated
+ 2) "Repeated" shows only ×N + total; the amounts list opens as a hover popover
+ 3) Description suggestions only while typing (same logic as Payee) — New Entry + Edit box
+-->
+<style>
+/* side bar follows the selected type: All = blue · Outcome = red · Income = green · Savings = orange */
+#d-fp::before,#m-fp::before{background:var(--fc,var(--bal))!important;transition:background .25s}
+/* hover popover for the repeated amounts */
+#repTip{position:fixed;z-index:9999;min-width:190px;max-width:300px;padding:9px 12px;border-radius:12px;background:#1f2937;color:#d3d6db;font-size:11.5px;font-weight:500;line-height:1.5;box-shadow:0 10px 28px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .12s}
+#repTip.show{opacity:1}
+#repTip small{display:block;margin-bottom:4px;font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;opacity:.6}
+#repTip .rt-r{display:flex;justify-content:space-between;gap:14px;padding:1px 0}
+#repTip .rt-r span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#repTip .rt-r b{color:#fff;white-space:nowrap}
+#repTip .rt-t{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.25)}
+#repTip .rt-n{color:#8fb8ff}
+
+@media(min-width:1024px){
+#d-fp{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--sh);margin-bottom:12px;overflow:hidden}
+#d-fp::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--bal)}
+#d-fp .fp-top{display:flex;flex-direction:column;gap:8px;padding:12px 14px 12px 18px}
+#d-frow,#d-frow2{display:flex;align-items:center;gap:8px;min-width:0}
+#d-frow>.d-srch{flex:1 1 200px!important;min-width:0;margin:0!important}
+#d-frow .d-srch .fi{height:38px}
+#d-frow .date-clear-btn{flex:0 0 auto;height:38px}
+#d-frow #d-catFilter{flex:0 0 190px!important;width:190px!important;height:38px}
+#d-frow2 #d-pmode{flex:1 1 160px;width:auto!important;height:38px;min-width:0}
+#d-frow2.has-sub #d-pmode{flex:0 0 160px;width:160px!important}
+#d-frow2 .date-clear-btn{flex:0 0 auto;height:38px}
+#d-frow2 .pf-sub{flex:1 1 auto;min-width:0;margin:0}
+#d-frow2 .pf-day .date-fi,#d-frow2 .pf-week{height:38px}
+#d-frow2 .pf-ar{width:38px;height:38px}
+#d-frow2 .date-range-wrap{flex:1 1 auto;min-width:0;margin:0!important}
+#d-frow2 .date-range-wrap .date-fi{flex:1;min-width:0;height:38px}
+/* dotted tear line with two punched notches */
+#d-fp .fp-tear{position:relative;height:0;border-top:1.5px dashed var(--border2)}
+#d-fp .fp-tear::before,#d-fp .fp-tear::after{content:"";position:absolute;top:-10.5px;width:18px;height:18px;border-radius:50%;background:var(--surface);border:1px solid var(--border)}
+#d-fp .fp-tear::before{left:-10px}
+#d-fp .fp-tear::after{right:-10px}
+#d-fp .fp-foot{display:flex;align-items:center;gap:8px;padding:10px 14px 11px 18px}
+#d-fp .fp-foot>div{flex:1;min-width:0;margin:0!important}
+}
+</style>
+<script>
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+const hi=(s,q)=>{if(!q)return escH(s);const i=s.toLowerCase().indexOf(q);if(i<0)return escH(s);return escH(s.slice(0,i))+'<mark>'+escH(s.slice(i,i+q.length))+'</mark>'+escH(s.slice(i+q.length));};
+
+/* ═══ 1) PC filter panel ═══ */
+(function(){
+  if($('d-fp'))return;
+  const search=$('d-search'),cat=$('d-catFilter'),pm=$('d-pmode'),sub=$('d-psub'),pw=$('d-pwrap');
+  const dr=document.querySelector('#dMain .date-range-wrap');
+  if(!search||!cat||!pm||!pw)return;
+  const clr=pw.querySelector('.date-clear-btn'),sw=search.parentElement,catRow=cat.parentElement;
+  const chips=document.querySelector('#dMain .fchip').parentElement;
+  const fp=document.createElement('div');fp.id='d-fp';
+  fp.innerHTML='<div class="fp-top"><div id="d-frow"></div><div id="d-frow2"></div></div><div class="fp-tear"></div><div class="fp-foot"></div>';
+  sw.parentNode.insertBefore(fp,sw);
+  sw.classList.add('d-srch');
+  const r1=fp.querySelector('#d-frow'),r2=fp.querySelector('#d-frow2'),foot=fp.querySelector('.fp-foot');
+  r1.appendChild(sw);r1.appendChild(cat);
+  r2.appendChild(pm);if(sub)r2.appendChild(sub);if(dr)r2.appendChild(dr);
+  if(clr){clr.textContent='✕ Clear All';r2.appendChild(clr);}
+  /* whole month → period list stretches over the row; other modes → fixed list + stretching controls */
+  const syncRow=()=>r2.classList.toggle('has-sub',pm.value!=='month');
+  const _rr=window.render;
+  window.render=function(){const r=_rr.apply(this,arguments);try{syncRow();}catch(e){}return r;};
+  pm.addEventListener('change',syncRow);syncRow();
+  foot.appendChild(chips);
+  pw.remove();catRow.remove();
+  search.placeholder='Search payee, description, category, method…';
+  ['d','m'].forEach(c=>{const s=$(c+'-pmode');if(s&&s.options[0])s.options[0].text='📅 Whole month';});
+})();
+
+/* ═══ 1b) side bar colour follows the type chips (PC + mobile) ═══ */
+(function(){
+  const COL={all:'var(--bal)',outcome:'var(--out)',income:'var(--inc)',savings:'var(--sav)'};
+  const paint=()=>['d-fp','m-fp'].forEach(id=>{const e=$(id);if(e)e.style.setProperty('--fc',COL[filterType]||COL.all);});
+  const _r=window.render;
+  window.render=function(){const r=_r.apply(this,arguments);try{paint();}catch(e){}return r;};
+  paint();
+})();
+
+/* ═══ 2) Repeated: ×N + total only · amounts in a hover popover ═══ */
+(function(){
+  const box=$('d-repBox'),tb=$('d-txList');if(!box||!tb)return;
+  const tip=document.createElement('div');tip.id='repTip';document.body.appendChild(tip);
+  let data=null;
+  tb.addEventListener('mouseover',e=>{            // runs after Patch 6F's handler, so it overrides its text
+    const tr=e.target.closest('tr.tx-row');if(!tr)return;
+    const t=txs().find(x=>String(x.id)===String(tr.dataset.id));if(!t)return;
+    const m=String(t.date).slice(0,7);
+    const L=txs().filter(x=>x.date&&x.date.startsWith(m)&&x.type===t.type&&bKey(x.category)===bKey(t.category)&&bKey(x.description)===bKey(t.description)).sort((a,b)=>a.date.localeCompare(b.date));
+    const tot=L.reduce((s,x)=>s+Math.abs(Math.round(+x.amount||0)),0),el=$('d-repAmts');
+    if(el)el.innerHTML=`<b>${fN(tot)} EGP</b>`;
+    box.removeAttribute('title');
+    data={t,L,tot};
+  });
+  const hide=()=>tip.classList.remove('show');
+  box.addEventListener('mouseenter',()=>{
+    if(!data)return;
+    const{t,L,tot}=data,MAX=12;
+    tip.innerHTML=`<small>${escH(t.description)} · ${escH(t.category)} — ${L.length}×</small>`+
+      L.slice(0,MAX).map(x=>`<div class="rt-r"><span>${x.date.slice(8)}/${x.date.slice(5,7)}${x._note?` <i class="rt-n" style="font-style:normal">(${escH(x._note)})</i>`:''}</span><b>${fN(Math.abs(Math.round(+x.amount||0)))}</b></div>`).join('')+
+      (L.length>MAX?`<div class="rt-r"><span>… +${L.length-MAX} more</span></div>`:'')+
+      `<div class="rt-r rt-t"><span>Total</span><b>${fN(tot)} EGP</b></div>`;
+    const r=box.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+    const x=Math.max(10,Math.min(r.right-w,innerWidth-w-10));
+    let y=r.top-h-8;if(y<10)y=r.bottom+8;
+    tip.style.left=x+'px';tip.style.top=y+'px';tip.classList.add('show');
+  });
+  box.addEventListener('mouseleave',hide);
+  window.addEventListener('scroll',hide,{passive:true,capture:true});
+})();
+
+/* ═══ 3) Description suggestions — typed text only, blue match ═══ */
+function attach(inp,ac,ctx){
+  const close=()=>{ac.classList.remove('open');ac.innerHTML='';};
+  const type=()=>ctx==='e'?$('e-type').value:gtype(ctx);
+  const payee=()=>norm($(ctx+'-desc').value);
+  const show=()=>{
+    const q=norm(inp.value);
+    if(!q||inp.disabled){close();return;}            // nothing typed → no list (same as Payee)
+    const p=payee(),ty=type(),seen=new Set(),out=[];
+    txs().filter(t=>t._note&&t.type===ty&&(!p||norm(t.description)===p)).sort(newest).forEach(t=>{
+      const k=norm(t._note);if(seen.has(k)||k===q||!k.includes(q))return;seen.add(k);out.push(t._note);});
+    if(!out.length){close();return;}
+    ac.innerHTML=out.slice(0,6).map(n=>`<div class="ac-item" data-v="${escH(n)}">${hi(n,q)}</div>`).join('');
+    ac.classList.add('open');
+  };
+  const autoM=()=>{
+    if(ctx==='e')return;
+    const key=norm(inp.value);if(!key)return;
+    const sel=$(ctx+'-method');if(!sel)return;
+    const pool=txs().filter(t=>t.type===type()&&t.payment_type&&norm(t._note)===key).sort(newest);
+    const hit=pool.find(t=>norm(t.description)===payee())||pool[0];if(!hit)return;
+    const opt=[...sel.options].find(o=>!o.disabled&&o.value===hit.payment_type);
+    if(opt&&sel.value!==opt.value){
+      sel.value=opt.value;
+      const lbl=sel.parentElement.querySelector('label');
+      [[sel,'m-auto'],[lbl,'lbl-auto']].forEach(([el,k])=>{if(!el)return;el.classList.remove(k);void el.offsetWidth;el.classList.add(k);setTimeout(()=>el.classList.remove(k),1400);});
+    }
+  };
+  inp.addEventListener('input',()=>{show();autoM();});
+  inp.addEventListener('change',autoM);
+  inp.addEventListener('blur',()=>setTimeout(()=>{close();autoM();},150));
+  ac.addEventListener('mousedown',e=>{const it=e.target.closest('.ac-item');if(!it)return;e.preventDefault();inp.value=it.dataset.v;close();autoM();});
+}
+/* New Entry (PC + mobile): re-bind, dropping the earlier focus-opens-list behaviour */
+['d','m'].forEach(c=>{
+  const o1=$(c+'-note'),o2=$(c+'-note-ac');if(!o1||!o2)return;
+  const inp=o1.cloneNode(true);o1.replaceWith(inp);
+  const ac=o2.cloneNode(false);o2.replaceWith(ac);
+  attach(inp,ac,c);
+});
+/* Edit box in History */
+(function(){
+  const en=$('e-note');if(!en||$('e-note-ac'))return;
+  const w=document.createElement('div');w.className='ac-wrap';
+  en.parentNode.insertBefore(w,en);w.appendChild(en);
+  const ac=document.createElement('div');ac.id='e-note-ac';ac.className='ac-list';w.appendChild(ac);
+  en.setAttribute('autocomplete','off');
+  attach(en,ac,'e');
+})();
+})();
+</script>
 </body>
 </html>
