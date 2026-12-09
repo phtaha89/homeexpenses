@@ -4,13 +4,13 @@
   "description": "Your personal finance, auto-tracker, and notes — all in one secure vault.",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "icon-rounded-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-rounded-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
@@ -24,8 +24,8 @@
   ],
   "start_url": "./index.html",
   "display": "standalone",
-  "theme_color": "#050a23",
-  "background_color": "#050a23",
+  "theme_color": "#111827",
+  "background_color": "#111827",
   "orientation": "portrait",
   "lang": "en",
   "scope": "./"

@@ -1,5 +1,5 @@
 // Taha Vault Service Worker — cache-first with update broadcast
-const CACHE_NAME = 'taha-vault-v4';
+const CACHE_NAME = 'taha-vault-v5';
 const ASSETS = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
