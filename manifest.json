@@ -24,8 +24,8 @@
   ],
   "start_url": "./index.html",
   "display": "standalone",
-  "theme_color": "#0d1935",
-  "background_color": "#0d1935",
+  "theme_color": "#091430",
+  "background_color": "#091430",
   "orientation": "portrait",
   "lang": "en",
   "scope": "./"
