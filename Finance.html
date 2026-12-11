@@ -5052,5 +5052,371 @@ function attach(inp,ac,ctx){
 })();
 })();
 </script>
+<!-- ═══════════ PATCH 6H — Purchase quantity (×N) · Yearly presets · Week cards · PC date+refresh · sticky stats ═══════════ -->
+<style>
+/* ── quantity badges ── */
+.bi-delta.qty{background:rgba(139,92,246,.16);color:#7c3aed}
+.pm-q{margin-left:6px;padding:1px 7px;border-radius:99px;background:rgba(139,92,246,.16);color:#7c3aed;font-size:9px;font-weight:800;vertical-align:middle}
+.pm-qty{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 10px 0;padding:9px 12px;border-radius:12px;background:#f5f0ff;border:1px solid #d9ccfb}
+.pm-qty>div:first-child label{display:block;font-size:8.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pm-qty>div:first-child small{font-size:10.5px;font-weight:700;color:#6d28d9}
+.pm-qc{display:flex;align-items:center;gap:6px}
+.pm-qc button{height:30px;min-width:30px;padding:0 8px;border-radius:9px;border:1px solid #d9ccfb;background:var(--surface);color:#7c3aed;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
+.pm-qc button:active{transform:scale(.92)}
+.pm-qc button.auto{font-size:10px}
+.pm-qc button.auto.on{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.pm-qc b{min-width:34px;text-align:center;font-family:'Sora',sans-serif;font-size:14px;color:#6d28d9}
+
+/* ── frequency presets ── */
+.fq-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.fq-chips button{padding:5px 10px;border-radius:99px;border:1px solid var(--border);background:var(--surface);font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--muted)}
+.fq-chips button.on{background:var(--bal);border-color:var(--bal);color:#fff}
+
+/* ── week cards (replace the native week dropdown) ── */
+.pf-week{display:none!important}
+.pf-weeks{display:none;flex:1;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pf-wk{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px 7px;border-radius:12px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-family:inherit;transition:all .18s;min-width:0}
+.pf-wk b{font-family:'Sora',sans-serif;font-size:12px;font-weight:800;color:var(--text)}
+.pf-wk span{font-size:9.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.pf-wk em{font-style:normal;font-size:8.5px;font-weight:800;color:var(--bal);margin-top:2px}
+.pf-wk.empty em{color:var(--light)}
+.pf-wk:hover{border-color:var(--bal-soft);background:var(--bal-bg)}
+.pf-wk.now::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--inc);box-shadow:0 0 0 2px var(--surface)}
+.pf-wk.active{background:var(--bal);border-color:var(--bal);box-shadow:0 4px 12px rgba(0,122,255,.28);transform:translateY(-1px)}
+.pf-wk.active b,.pf-wk.active span,.pf-wk.active em{color:#fff}
+.pf-wk.active.now::after{background:#fff;box-shadow:none}
+
+/* ── PC header: date + refresh ── */
+.d-today{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:var(--surface);border:1px solid var(--border);font-size:11px;font-weight:700;color:var(--bal);white-space:nowrap}
+#dRefresh{width:32px;height:32px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--bal);font-size:17px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;transition:background .15s}
+#dRefresh:hover{background:var(--bal-bg);border-color:var(--bal-soft)}
+#dRefresh.spinning span{animation:spin .7s linear infinite;display:inline-block}
+
+/* ── PC: the 4 stat boxes stay pinned; everything else scrolls under them ── */
+@media(min-width:1024px){
+#dMain{overflow:visible}
+#dMainContent{overflow:visible}
+.d-stats-row{position:sticky;top:0;z-index:60;margin:0 -28px 14px;padding:12px 28px 12px;background:linear-gradient(to bottom,var(--bg) 85%,rgba(242,242,247,0))}
+}
+</style>
+<script>
+(function(){
+/* ═══════════ 1) PURCHASE QUANTITY (×N) ═══════════ */
+const qOv=()=>{const m={};allRows.forEach(r=>{if(r.entry_type==='bill_qty')m[String(r.category).slice(4)]=+r.amount||0;});return m;};
+function qInfo(t,b){
+  const a=txAmt(t),ov=qOv()[String(t.id)];let q=1,auto=false;
+  if(ov>0)q=ov;
+  else if(b&&b.mode==='variable'&&b.amt>0){
+    const r=Math.round(a/b.amt);
+    if(r>=2&&r<=20&&Math.abs(a-r*b.amt)<=Math.max(2,r*b.amt*.03)){q=r;auto=true;}
+  }
+  return{a,q,u:Math.round(a/q),auto,manual:ov>0};
+}
+window.qInfo=qInfo;
+async function setQty(tid,q){
+  const key='qty:'+tid,old=allRows.filter(r=>r.entry_type==='bill_qty'&&r.category===key);
+  if(old.length){
+    const e=await sb.from('finance_hub').delete().in('id',old.map(r=>r.id));
+    if(e.error){toast('Error: '+e.error.message,'error');return false;}
+    allRows=allRows.filter(r=>!old.includes(r));
+  }
+  if(q>0){
+    const{data,error}=await sb.from('finance_hub').insert([{entry_type:'bill_qty',type:'settings',category:key,amount:q,description:JSON.stringify({tx:tid}),date:egyptToday()}]).select().single();
+    if(error){toast('Error: '+error.message,'error');return false;}
+    allRows.push(data);
+  }
+  return true;
+}
+const unitWord=b=>isShopBill(b)?'purchase':'recharge';
+
+/* notification cards */
+function fixCards(){
+  const bills=billRows(),cur=curMonth();
+  document.querySelectorAll('#bill-list .bi').forEach(el=>{
+    const pay=el.querySelector('.bi-btn.pay'),m=pay&&/billPay\('([^']+)'\)/.exec(pay.getAttribute('onclick')||'');if(!m)return;
+    const b=bills.find(x=>String(x.id)===m[1]);if(!b)return;
+    const r=billHist(b)[0],ref=el.querySelector('.bi-ref');
+    if(r&&ref){
+      const I=qInfo(r,b),d=b.amt-I.u,dt=shortD(r.date);
+      ref.innerHTML=`<span class="bi-ref-l">Last transaction</span><span class="bi-ref-v">${fN(I.a)}${dt?' · '+dt:''}${I.q>1?`<span class="bi-delta qty" title="${fN(I.a)} = ${I.q} × ${fN(I.u)}">×${I.q}</span>`:''}${d?`<span class="bi-delta ${d>0?'up':'down'}" title="Planned vs last${I.q>1?' (per unit)':''}">${d>0?'▲':'▼'} ${fN(Math.abs(d))}</span>`:''}</span>`;
+    }
+    if(b.mode==='variable'){
+      const tx=paidTxs(b,cur);
+      if(tx.length){
+        const n=tx.reduce((s,t)=>s+qInfo(t,b).q,0),pl=el.querySelector('.bi-pill.ok');
+        if(pl&&/paid ·/.test(pl.textContent))pl.textContent=`✓ ${fN(paidSum(b,cur))} EGP paid · ${n} ${unitWord(b)}${n===1?'':'s'}`;
+      }
+    }
+  });
+}
+/* Control Panel → Bills list */
+function fixSettingsQty(){
+  const bills=billRows(),cur=curMonth();
+  document.querySelectorAll('#stab-bills [data-bill]').forEach(card=>{
+    const b=bills.find(x=>String(x.id)===String(card.dataset.bill));if(!b||b.mode!=='variable')return;
+    const tx=paidTxs(b,cur);if(!tx.length)return;
+    const n=tx.reduce((s,t)=>s+qInfo(t,b).q,0);
+    [...card.querySelectorAll('div')].forEach(d=>{
+      if(d.children.length===0&&/EGP paid · \d+ (purchase|recharge)/.test(d.textContent))
+        d.textContent=`${fN(paidSum(b,cur))} EGP paid · ${n} ${unitWord(b)}${n===1?'':'s'} this month`;
+    });
+  });
+}
+const _rb=window.renderBills;
+window.renderBills=function(){_rb.apply(this,arguments);try{fixCards();}catch(e){}};
+const _rs=window.renderBillSettings;
+window.renderBillSettings=function(){_rs.apply(this,arguments);try{fixSettingsQty();}catch(e){}};
+
+/* Payments sheet */
+function decoratePM(bid){
+  const b=billRows().find(x=>String(x.id)===String(bid));if(!b)return;
+  const h=billHist(b,60);let totQ=0;h.forEach(t=>totQ+=qInfo(t,b).q);
+  document.querySelectorAll('#pm-ov .pm-item').forEach(it=>{
+    const eb=it.querySelector('.pm-edit-w'),m=eb&&/billEditTx\('([^']+)'\)/.exec(eb.getAttribute('onclick')||'');if(!m)return;
+    const i=h.findIndex(x=>String(x.id)===m[1]);if(i<0)return;
+    const t=h[i],I=qInfo(t,b),P=h[i+1]?qInfo(h[i+1],b):null,d=P?I.u-P.u:0,multi=I.q>1||(P&&P.q>1);
+    const dl=it.querySelector('.pm-delta');if(dl)dl.remove();
+    const chev=it.querySelector('.pm-chev');
+    if(d&&chev)chev.insertAdjacentHTML('beforebegin',`<span class="pm-delta ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${fN(Math.abs(d))}${multi?'/unit':''}</span>`);
+    const am=it.querySelector('.pm-amt');
+    if(am&&I.q>1)am.insertAdjacentHTML('beforeend',`<span class="pm-q">×${I.q}</span>`);
+    const sub=it.querySelector('.pm-sub');if(sub&&I.q>1)sub.textContent+=` · ${fN(I.u)} each`;
+    it.querySelectorAll('.pm-grid>div').forEach(c=>{
+      const l=c.querySelector('label'),s=c.querySelector('span');if(!l||!s)return;
+      if(/Vs previous/i.test(l.textContent)&&P)s.textContent=d?(d>0?'▲ +':'▼ −')+fN(Math.abs(d))+' EGP'+(multi?' / unit':''):'Same price'+(multi?' per unit':'');
+    });
+    eb.insertAdjacentHTML('beforebegin',`<div class="pm-qty" data-t="${t.id}" data-b="${b.id}" data-q="${I.q}">
+<div><label>Quantity bought</label><small>${I.q>1?`${fN(I.a)} EGP = ${I.q} × ${fN(I.u)}`:`1 × ${fN(I.a)} EGP`}${I.manual?' · manual':I.auto?' · auto-detected':''}</small></div>
+<div class="pm-qc"><button type="button" data-qa="m">−</button><b>×${I.q}</b><button type="button" data-qa="p">+</button><button type="button" class="auto${I.manual?'':' on'}" data-qa="a" title="Let the app decide from the planned amount">Auto</button></div></div>`);
+  });
+  if(totQ>h.length){
+    const chips=document.querySelectorAll('#pm-ov .pm-chip'),tot=h.reduce((s,t)=>s+txAmt(t),0);
+    if(chips[0])chips[0].textContent=`${totQ} ${unitWord(b)}s · ${h.length} payments`;
+    if(chips[2])chips[2].textContent=`Avg ${fN(Math.round(tot/totQ))} EGP / unit`;
+  }
+}
+const _bp=window.billPayments;
+window.billPayments=function(id){_bp.apply(this,arguments);try{decoratePM(id);}catch(e){}};
+$('pm-ov').addEventListener('click',async e=>{
+  const bt=e.target.closest('[data-qa]');if(!bt)return;
+  e.stopPropagation();
+  const w=bt.closest('.pm-qty'),tid=w.dataset.t,bid=w.dataset.b,cur=+w.dataset.q,a=bt.dataset.qa;
+  const q=a==='m'?Math.max(1,cur-1):a==='p'?Math.min(20,cur+1):0;       // 0 = back to automatic
+  if(a!=='a'&&q===cur&&qOv()[tid]===q)return;
+  if(!(await setQty(tid,q)))return;
+  const open=[...document.querySelectorAll('#pm-ov .pm-item.open')].map(it=>{const x=it.querySelector('.pm-edit-w'),m=x&&/billEditTx\('([^']+)'\)/.exec(x.getAttribute('onclick')||'');return m&&m[1];}).filter(Boolean);
+  const sc=(document.querySelector('#pm-ov .pm-list')||{}).scrollTop||0;
+  _tap=0;window.billPayments(bid);
+  document.querySelectorAll('#pm-ov .pm-item').forEach(it=>{const x=it.querySelector('.pm-edit-w'),m=x&&/billEditTx\('([^']+)'\)/.exec(x.getAttribute('onclick')||'');if(m&&open.includes(m[1]))it.classList.add('open');});
+  const l=document.querySelector('#pm-ov .pm-list');if(l)l.scrollTop=sc;
+  render();
+  toast(a==='a'?'Quantity back to automatic':`Marked as ×${q}`,'success','🛒 Quantity');
+});
+
+/* ═══════════ 2) FREQUENCY PRESETS (monthly · quarterly · 6 months · yearly) ═══════════ */
+(function(){
+  const fq=$('bm-freq');if(!fq||$('bm-fchips'))return;
+  const hint=fq.parentNode.querySe1 = every month · 3 = quarterly · 12 = once a year (club, insurance…). You are reminded only in the due month. Enter the FULL amount of one payment.lector('.bm-hint');
+  if(hint)hint.textContent='';
+  fq.insertAdjacentHTML('afterend','<div class="fq-chips" id="bm-fchips"><button type="button" data-f="1">Monthly</button><button type="button" data-f="3">Quarterly</button><button type="button" data-f="6">6 months</button><button type="button" data-f="12">Yearly</button></div>');
+  const paint=()=>document.querySelectorAll('#bm-fchips button').forEach(b=>b.classList.toggle('on',(+fq.value||1)===+b.dataset.f));
+  $('bm-fchips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fq.value=b.dataset.f;fq.dispatchEvent(new Event('input'));paint();});
+  fq.addEventListener('input',paint);
+  const _o=window.openBillModal;
+  window.openBillModal=function(){_o.apply(this,arguments);paint();};
+})();
+
+/* ═══════════ 3) WEEK CARDS ═══════════ */
+function weeksUI(){
+  const p=getPeriod();if(!p)return;
+  const[y,mo]=p.split('-').map(Number),dim=new Date(y,mo,0).getDate(),today=egyptToday();
+  const rng=w=>[(w-1)*7+1,w===4?dim:Math.min(dim,w*7)];
+  const cw=today.startsWith(p)?Math.min(4,Math.ceil(+today.slice(8)/7)):0;
+  const cnt=[0,0,0,0,0];
+  txs().forEach(t=>{if(t.date&&t.date.startsWith(p))cnt[Math.min(4,Math.ceil(+t.date.slice(8)/7))]++;});
+  ['d','m'].forEach(c=>{
+    const sub=$(c+'-psub'),sel=$(c+'-pweek'),pm=$(c+'-pmode');if(!sub||!sel||!pm)return;
+    let box=$(c+'-pweeks');
+    if(!box){
+      box=document.createElement('div');box.id=c+'-pweeks';box.className='pf-weeks';sub.appendChild(box);
+      box.addEventListener('click',e=>{const b=e.target.closest('.pf-wk');if(!b)return;sel.value=b.dataset.w;sel.dispatchEvent(new Event('change'));});
+    }
+    const on=pm.value==='week';box.style.display=on?'grid':'none';
+    if(!on)return;
+    const cur=+sel.value||1;
+    box.innerHTML=[1,2,3,4].map(w=>{const[a,b]=rng(w);
+      return`<button type="button" class="pf-wk${w===cur?' active':''}${w===cw?' now':''}${cnt[w]?'':' empty'}" data-w="${w}" title="Week ${w} · ${a}–${b} ${MN[mo-1]}${w===cw?' (this week)':''}"><b>Week ${w}</b><span>${a}–${b} ${MN[mo-1]}</span><em>${cnt[w]?cnt[w]+' tx':'—'}</em></button>`;}).join('');
+  });
+}
+const _r=window.render;
+window.render=function(){const r=_r.apply(this,arguments);try{weeksUI();}catch(e){}return r;};
+
+/* ═══════════ 4) PC HEADER: today's date + refresh ═══════════ */
+(function(){
+  const h=$('dMainHeader');if(!h||$('dRefresh'))return;
+  const t=h.firstElementChild,wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap';
+  h.insertBefore(wrap,t);wrap.appendChild(t);
+  wrap.insertAdjacentHTML('beforeend','<span class="d-today" id="dToday"></span><button type="button" id="dRefresh" title="Refresh data" aria-label="Refresh"><span>↻</span></button>');
+  const paint=()=>{$('dToday').textContent='📅 '+new Date(egyptToday()+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});};
+  paint();setInterval(paint,60000);
+  $('dRefresh').onclick=async()=>{
+    const b=$('dRefresh');if(b.classList.contains('spinning'))return;
+    b.classList.add('spinning');
+    try{await fetchAll();await loadBudgetsFromCloud();render();paint();toast('Data refreshed','success','↻ Refresh');}
+    catch(e){toast('Refresh failed','error');}
+    b.classList.remove('spinning');
+  };
+})();
+
+render();
+})();
+</script>
+<!-- ═══════════ PATCH 6I — Bill / Shopping form: Payee + Description with suggestions ═══════════ -->
+<style>
+.bill-note{display:block;margin-top:1px;font-size:10px;font-weight:600;color:var(--bal);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#billModal .ac-list{z-index:300}
+</style>
+<script>
+(function(){
+const norm=s=>String(s||'').trim().toLowerCase();
+const cleanN=s=>String(s||'').replace(/[()]/g,' ').replace(/\s+/g,' ').trim();
+const hi=(s,q)=>{if(!q)return escH(s);const i=s.toLowerCase().indexOf(q);if(i<0)return escH(s);return escH(s.slice(0,i))+'<mark>'+escH(s.slice(i,i+q.length))+'</mark>'+escH(s.slice(i+q.length));};
+const outTx=()=>txs().filter(t=>t.type==='outcome'&&t.description);
+
+/* ═══ 1) data: bills carry a "note" (description) ═══ */
+const _br=window.billRows;
+window.billRows=function(){
+  const L=_br.apply(this,arguments);
+  L.forEach(b=>{
+    const r=allRows.find(x=>String(x.id)===String(b.id));let d={};
+    try{d=JSON.parse(r&&r.description)||{};}catch{}
+    b.note=d.note||'';
+  });
+  return L;
+};
+const _bpay=window.billPayload;
+window.billPayload=function(b){
+  const p=_bpay.apply(this,arguments);
+  try{const d=JSON.parse(p.description);d.note=cleanN(b.note);p.description=JSON.stringify(d);}catch{}
+  return p;
+};
+let noteFlag=null;
+const _pb=window.persistBill;
+window.persistBill=function(b){if(noteFlag!==null)b.note=noteFlag;return _pb.apply(this,arguments);};
+const _sbm=window.saveBillModal;
+window.saveBillModal=async function(){
+  noteFlag=cleanN($('bm-note').value);
+  try{return await _sbm.apply(this,arguments);}finally{noteFlag=null;}
+};
+
+/* ═══ 2) form: Payee + Description ═══ */
+const nameBox=$('bm-name').parentElement;
+nameBox.querySelector('label').textContent='Payee';
+$('bm-name').placeholder='e.g. Internet bill';
+$('bm-name').setAttribute('autocomplete','off');
+$('bm-name').insertAdjacentHTML('afterend','<div id="bm-name-ac" class="ac-list"></div>');
+$('bm-name').parentNode.insertBefore(Object.assign(document.createElement('div'),{className:'ac-wrap',id:'bm-name-w'}),$('bm-name'));
+$('bm-name-w').appendChild($('bm-name'));$('bm-name-w').appendChild($('bm-name-ac'));
+nameBox.insertAdjacentHTML('afterend','<div><label class="lbl">Description <span style="text-transform:none;letter-spacing:0;font-weight:500;opacity:.7">(optional)</span></label><div class="ac-wrap"><input type="text" id="bm-note" class="fi" placeholder="e.g. Monthly home internet" autocomplete="off"><div id="bm-note-ac" class="ac-list"></div></div></div>');
+
+function wire(inp,ac,cands,onPick){
+  const close=()=>{ac.classList.remove('open');ac.innerHTML='';};
+  const show=()=>{
+    const q=norm(inp.value);if(!q){close();return;}
+    const L=cands(q);if(!L.length){close();return;}
+    ac.innerHTML=L.map(n=>`<div class="ac-item" data-v="${escH(n)}">${hi(n,q)}</div>`).join('');
+    ac.classList.add('open');
+  };
+  inp.addEventListener('input',show);
+  inp.addEventListener('blur',()=>setTimeout(close,150));
+  ac.addEventListener('mousedown',e=>{const it=e.target.closest('.ac-item');if(!it)return;e.preventDefault();inp.value=it.dataset.v;close();onPick&&onPick(it.dataset.v);});
+}
+function flash(el){
+  if(!el)return;const l=el.parentElement.querySelector('label');
+  [[el,'m-auto'],[l,'lbl-auto']].forEach(([x,c])=>{if(!x)return;x.classList.remove(c);void x.offsetWidth;x.classList.add(c);setTimeout(()=>x.classList.remove(c),1400);});
+}
+/* payee suggestions: past outcome payees + existing bill names */
+wire($('bm-name'),$('bm-name-ac'),q=>{
+  const seen=new Set(),out=[];
+  [...outTx().sort(newest).map(t=>t.description),...billRows().map(b=>b.name)].forEach(n=>{
+    const k=norm(n);if(!k||seen.has(k)||k===q||!k.includes(q))return;seen.add(k);out.push(n);});
+  return out.slice(0,6);
+},v=>{
+  const hit=outTx().filter(t=>norm(t.description)===norm(v)).sort(newest)[0];
+  if(hit){
+    if(!$('bm-id').value){
+      if([...$('bm-cat').options].some(o=>o.value===hit.category))$('bm-cat').value=hit.category;
+      if(!+$('bm-amt').value)$('bm-amt').value=txAmt(hit);
+    }
+    if(hit.payment_type&&[...$('bm-method').options].some(o=>!o.disabled&&o.value===hit.payment_type)&&$('bm-method').value!==hit.payment_type){
+      $('bm-method').value=hit.payment_type;flash($('bm-method'));
+    }
+  }
+  toggleBillFields();
+});
+/* description suggestions: notes used before with this payee */
+wire($('bm-note'),$('bm-note-ac'),q=>{
+  const p=norm($('bm-name').value),seen=new Set(),out=[];
+  outTx().filter(t=>t._note&&(!p||norm(t.description)===p)).sort(newest).forEach(t=>{
+    const k=norm(t._note);if(seen.has(k)||k===q||!k.includes(q))return;seen.add(k);out.push(t._note);});
+  return out.slice(0,6);
+});
+
+/* ═══ 3) open / edit: load the saved description ═══ */
+const _ob=window.openBillModal;
+window.openBillModal=function(p){
+  _ob.apply(this,arguments);
+  $('bm-note').value=(p&&p.note)||'';
+  $('bm-name-ac').classList.remove('open');$('bm-note-ac').classList.remove('open');
+};
+/* 🔔 on a transaction → carry its description */
+window.billFromTx=function(id){
+  const t=allRows.find(r=>String(r.id)===String(id));if(!t)return;
+  const ex=billRows().filter(live).find(b=>bKey(b.cat)===bKey(t.category)&&bKey(b.name)===bKey(t.description));
+  const shop=isShopBill(ex||{cat:t.category,name:t.description});
+  const p=ex||{name:t.description,note:t._note||'',cat:t.category,amt:t.amount,method:t.payment_type,day:+t.date.slice(8),start:t.date.slice(0,7)};
+  if(ex)toast(shop?'Already in repeated shopping — opening it':'Already in repeated bills — opening it','info');
+  closeBills();openBillsTab();setBillTab(shop?'shop':'bills');
+  setTimeout(()=>openBillModal(p),120);
+};
+
+/* ═══ 4) 💳 Pay → fills the Description box of New Entry ═══ */
+const _ub=window.useBill;
+window.useBill=function(id){
+  _ub.apply(this,arguments);
+  const b=billRows().find(x=>String(x.id)===String(id));
+  if(b&&b.note){const c=isMob()?'m':'d',n=$(c+'-note');if(n)n.value=b.note;}
+};
+
+/* ═══ 5) show the description under the payee (bell cards + Control Panel list) ═══ */
+const _rb=window.renderBills;
+window.renderBills=function(){
+  _rb.apply(this,arguments);
+  try{
+    const bills=billRows();
+    document.querySelectorAll('#bill-list .bi').forEach(el=>{
+      const pay=el.querySelector('.bi-btn.pay'),m=pay&&/billPay\('([^']+)'\)/.exec(pay.getAttribute('onclick')||'');if(!m)return;
+      const b=bills.find(x=>String(x.id)===m[1]),nm=el.querySelector('.bi-name');
+      if(b&&b.note&&nm&&!el.querySelector('.bill-note'))nm.insertAdjacentHTML('afterend',`<span class="bill-note">${escH(b.note)}</span>`);
+    });
+  }catch(e){}
+};
+const _rs=window.renderBillSettings;
+window.renderBillSettings=function(){
+  _rs.apply(this,arguments);
+  try{
+    const bills=billRows();
+    document.querySelectorAll('#stab-bills [data-bill]').forEach(card=>{
+      const b=bills.find(x=>String(x.id)===String(card.dataset.bill));if(!b||!b.note||card.querySelector('.bill-note'))return;
+      const nm=card.firstElementChild&&card.firstElementChild.firstElementChild&&card.firstElementChild.firstElementChild.firstElementChild;
+      if(nm)nm.insertAdjacentHTML('afterend',`<span class="bill-note">${escH(b.note)}</span>`);
+    });
+  }catch(e){}
+};
+
+try{updateBell();renderBillSettings();}catch(e){}
+})();
+</script>
 </body>
 </html>
