@@ -5216,8 +5216,8 @@ $('pm-ov').addEventListener('click',async e=>{
 /* ═══════════ 2) FREQUENCY PRESETS (monthly · quarterly · 6 months · yearly) ═══════════ */
 (function(){
   const fq=$('bm-freq');if(!fq||$('bm-fchips'))return;
-  const hint=fq.parentNode.querySe1 = every month · 3 = quarterly · 12 = once a year (club, insurance…). You are reminded only in the due month. Enter the FULL amount of one payment.lector('.bm-hint');
-  if(hint)hint.textContent='';
+  const hint=fq.parentNode.querySelector('.bm-hint');
+  if(hint)hint.textContent='1 = every month · 3 = quarterly · 12 = once a year (club, insurance…). You are reminded only in the due month. Enter the FULL amount of one payment.';
   fq.insertAdjacentHTML('afterend','<div class="fq-chips" id="bm-fchips"><button type="button" data-f="1">Monthly</button><button type="button" data-f="3">Quarterly</button><button type="button" data-f="6">6 months</button><button type="button" data-f="12">Yearly</button></div>');
   const paint=()=>document.querySelectorAll('#bm-fchips button').forEach(b=>b.classList.toggle('on',(+fq.value||1)===+b.dataset.f));
   $('bm-fchips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fq.value=b.dataset.f;fq.dispatchEvent(new Event('input'));paint();});
