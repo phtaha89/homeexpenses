@@ -714,7 +714,7 @@ label.lbl{display:block;font-size:9px;font-weight:700;color:var(--muted);text-tr
 </div>
 <div class="bhc mb-3">
 <div class="bhc-head">
-<div><div class="card-title" style="margin-bottom:2px">Budget Health</div><div class="bhc-sub" id="m-ringLbl">Set a monthly budget to start tracking</div></div>
+<div><div class="card-title" style="margin-bottom:2px">🎯Budget Health</div><div class="bhc-sub" id="m-ringLbl">Set a monthly budget to start tracking</div></div>
 <span class="bhc-pill" id="m-bhPill">No budget</span>
 </div>
 <div class="bhc-main">
@@ -5839,6 +5839,343 @@ tb.addEventListener('click',e=>{
     tmr=setTimeout(()=>{tmr=null;openDetail(id);},280);
   }
 },true);
+})();
+</script>
+<!-- ═══════════ PATCH 7e — ALL EDITS ═══════════
+ Keep Patch 7 / 7b / 7c / 7d. Paste this ONCE right before </body>, AFTER Patch 7d. (PC ≥1024px; mobile is untouched)
+
+ 1) Filter results bar: ONE slim line — "19 transactions found · net" + filter chips (violet) + Clear all
+ 2) Filter row never wraps: Clear All stays in the line, the search box shrinks instead
+ 3) Scrolling no longer hides the filters / search box
+ 4) Smoothness: debounced search, cached heavy calculations, no hidden mobile cards on PC, no row flicker
+ 5) Blue side = cascade menu (New Entry · Budget · Breakdown · Methods · Calculator); Insights stays a pop-up
+ 6) Monthly + Annual Report open inside the white area (stat cards hidden, ✕ Exit)
+ 7) Spending Breakdown logo · 8) Repeated chip on rows opens history in ONE click (newest first) · 9) Refresh reopens the app
+-->
+<style>
+@media(min-width:1024px){
+
+/* PC: the unstyled "scroll to top" arrow below the app made the whole page scroll — remove it */
+#scrollTopBtn,#refreshBtn{display:none!important}
+html,body{height:100%;overflow:hidden}
+
+/* ── 1) one-line results bar ── */
+#d-fbar[style*="block"]{display:flex!important;align-items:center;gap:10px;padding:6px 10px 6px 8px;margin-bottom:8px;border-radius:12px;background:linear-gradient(90deg,#e8f1ff,#f5f9ff);border-color:var(--bal-soft);animation:none}
+#d-fbar .fbar-top{display:contents}
+#d-fbar .fbar-ico{order:0;width:28px;height:28px;border-radius:9px;font-size:13px}
+#d-fbar .fbar-txt{order:1;flex:0 0 auto;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+#d-fbar .fbar-txt b{display:inline;font-size:12px}
+#d-fbar .fbar-txt span{display:inline;margin:0;font-size:10.5px}
+#d-fbar .fbar-txt span::before{content:"·";margin-right:8px;color:var(--light)}
+#d-fbar .fbar-chips{order:2;flex:1 1 auto;min-width:0;margin:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#d-fbar .fbar-chips::-webkit-scrollbar{display:none}
+#d-fbar .fbar-chip{flex:0 0 auto;padding:3px 5px 3px 9px;font-size:10.5px;background:#f3edff;border-color:#d3c4fb;color:#6d28d9}
+#d-fbar .fbar-chip i{background:#e4d8ff;color:#6d28d9}
+#d-fbar .fbar-chip:hover i{background:var(--out-bg);color:var(--out)}
+#d-fbar .fbar-clear{order:3;margin-left:auto;padding:5px 12px;flex:0 0 auto}
+
+/* ── 2) filter row: never wraps, search box gives up space ── */
+#d-frow{flex-wrap:nowrap!important}
+#d-frow>.d-srch{flex:1 1 90px!important;min-width:90px!important}
+#d-frow #d-catFilter{flex:0 1 150px!important;width:auto!important;min-width:105px}
+#d-frow #d-pmode{flex:0 0 auto!important;width:auto!important;min-width:118px}
+#d-frow .pf-sub{flex:0 0 auto!important}
+#d-frow .date-clear-btn{flex:0 0 auto;white-space:nowrap}
+#d-fp .pf-wk{padding:5px 8px}
+@container (max-width:1060px){#d-fp .pf-wk span{display:none}}
+@container (max-width:860px){
+ #d-frow .date-clear-btn{font-size:0;padding:0 11px}
+ #d-frow .date-clear-btn::before{content:"✕";font-size:12px}
+ #d-fp .pf-wk b{font-size:10.5px}
+}
+
+/* ── 3) filters stay visible while scrolling ── */
+#d-fp.dx-fhide .fp-top{max-height:none!important;opacity:1!important;padding:8px 12px 8px 16px!important}
+#d-fp.dx-fhide{margin-bottom:8px!important;border-width:1px!important;box-shadow:var(--sh)!important}
+.dx-fpill{display:none!important}
+
+/* ── 4) smoothness ── */
+.tx-row.ai,.tx-card.ai{animation:none!important}
+#dMain .tx-scroll{overscroll-behavior:contain}
+#d-txList tr.tx-row td{transition:none}
+
+/* header "Repeated" box removed (it lives on the rows now) */
+#d-repBox{display:none!important}
+#d-txList .dx-rp{cursor:pointer}
+#d-txList .dx-rp:hover{background:var(--bal);color:#fff;border-color:var(--bal)}
+/* reports use the whole white area: hide the 4 stat cards */
+.dx-rpt .d-stats-row{display:none!important}
+
+/* ── 5) cascade menu ── */
+#dxPane{display:none!important}
+.dx-acc{gap:8px!important;padding-bottom:14px}
+.dx-acc>.card{padding:0!important;border-radius:14px!important;overflow:hidden;position:relative;transition:box-shadow .3s;animation:dxCas .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms)}
+@keyframes dxCas{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.dx-acc>.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--bal);transform:scaleY(0);transform-origin:top;transition:transform .3s}
+.dx-acc>.card:not(.collapsed)::before{transform:scaleY(1)}
+.dx-acc>.card:not(.collapsed){box-shadow:0 12px 28px rgba(0,0,0,.3)!important}
+.dx-acc .collapsible-header{padding:11px 14px 11px 16px;margin:0;font-size:12.5px}
+.dx-acc .card-sub{padding:0 14px 0 16px;margin:-4px 0 8px!important;transition:opacity .2s}
+.dx-acc .collapsible-card.collapsed .card-sub{margin:0!important;padding:0;height:0;opacity:0}
+.dx-acc .collapsible-card .collapsible-body{display:grid;grid-template-rows:1fr;max-height:none!important;opacity:1;padding:0!important;overflow:visible;transition:grid-template-rows .32s cubic-bezier(.4,0,.2,1),opacity .25s}
+.dx-acc .collapsible-card.collapsed .collapsible-body{grid-template-rows:0fr;opacity:0}
+.dx-in{min-height:0;overflow:hidden;padding:2px 14px 14px}
+.dx-acc .collapsible-card.collapsed .dx-in{padding-bottom:0}
+.dx-acc #dSidebarForm{padding:0!important;flex:none;background:none;box-shadow:none}
+.dx-acc #dSidebarForm .card-title{display:none}
+
+/* ── 6) reports inside the white area ── */
+#dMainContent>#arModal,#dMainContent>#mcModal{position:static!important;inset:auto!important;display:none;height:100%;background:none!important;padding:0!important;overflow:hidden!important;backdrop-filter:none!important;z-index:auto!important}
+#dMainContent>#arModal.open,#dMainContent>#mcModal.open{display:block!important}
+#dMainContent>#arModal .modal-box,#dMainContent>#mcModal .modal-box{max-width:none!important;width:100%!important;height:100%;min-height:0!important;max-height:none!important;margin:0!important;overflow-y:auto!important;border:none;border-radius:18px!important;box-shadow:var(--sh2)!important;background:rgba(255,255,255,.96)!important;padding:0 26px 26px!important;animation:none!important}
+#dMainContent>#arModal .modal-box>div:first-child{margin:0 -26px 16px!important;padding:12px 26px!important}
+#dMainContent>#mcModal .mc-head{margin:0 -26px 16px!important;padding:12px 26px!important}
+#dMainContent .ar-back{color:var(--out);background:var(--out-bg);border-color:var(--out-soft)}
+#dMainContent .ar-back:hover{background:var(--out);color:#fff}
+}
+</style>
+<script>
+(function(){
+if(!$('dxAcc')||window._p7e)return;window._p7e=1;
+const side=$('dSidebar'),acc=$('dxAcc'),content=$('dMainContent'),hist=$('d-pager').closest('.card'),fp=$('d-fp');
+
+/* ═══════════ 4) SMOOTHNESS ═══════════ */
+let mc={},bc=null,kw=null,sched=false;
+const reset=()=>{mc={};bc=null;kw=null;};
+const soon=()=>{if(!sched){sched=true;Promise.resolve().then(()=>{sched=false;reset();});}};
+
+const _mt=window.mTot;
+window.mTot=function(p){if(!(p in mc)){mc[p]=_mt.call(this,p);soon();}return mc[p];};
+const _br=window.billRows;
+window.billRows=function(){if(!bc){bc=_br.apply(this,arguments);soon();}return bc;};
+window.isCarry=function(t){
+  if(!t||t.type!=='income')return false;
+  if(!kw){kw=(localStorage.getItem('carryKW')||CARRY_KW_DEFAULT).split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);soon();}
+  const s=((t.description||'')+' '+(t.category||'')).toLowerCase();
+  return kw.some(k=>s.includes(k));
+};
+/* only build the list that is actually visible (PC = table, mobile = cards) */
+const _rt=window.renderTable;
+window.renderTable=function(ctx){
+  if(ctx==='m'&&!isMob())return;
+  if(ctx==='d'&&isMob())return;
+  return _rt.apply(this,arguments);
+};
+let wasMob=isMob(),rz;
+addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const m=isMob();if(m!==wasMob){wasMob=m;render();}},150);});
+/* search: wait until typing pauses */
+['d-search','m-search'].forEach(id=>{
+  const e=$(id);if(!e)return;let t;
+  e.removeAttribute('oninput');
+  e.oninput=()=>{clearTimeout(t);t=setTimeout(()=>render(),140);};
+});
+/* hover handlers only run when the mouse enters a NEW row */
+(function(){
+  const tb=$('d-txList');if(!tb)return;let last=null;
+  tb.addEventListener('mouseover',e=>{const tr=e.target.closest('tr.tx-row');if(tr===last){e.stopImmediatePropagation();return;}last=tr;},true);
+  tb.addEventListener('mouseleave',()=>{last=null;});
+})();
+
+/* ═══════════ 3) filters never hide while scrolling ═══════════ */
+const sc=document.querySelector('#dMain .tx-scroll');
+if(sc)sc.addEventListener('scroll',e=>{e.stopImmediatePropagation();if(fp)fp.classList.remove('dx-fhide');},true);
+
+/* ═══════════ 5) CASCADE MENU ═══════════ */
+const ACC=['d-card-new','d-card-budget','d-card-breakdown','d-card-methods','d-card-calc'];
+function mkCard(id,title,sub,node){
+  const c=document.createElement('div');
+  c.className='card cp collapsible-card collapsed';c.id=id;
+  c.innerHTML=`<div class="card-title collapsible-header" onclick="toggleCard('${id}')"><span>${title}</span><span class="collapsible-icon">▶</span></div><div class="card-sub">${sub}</div><div class="collapsible-body"><div class="dx-in"></div></div>`;
+  c.querySelector('.dx-in').appendChild(node);return c;
+}
+const cNew=mkCard('d-card-new','➕ New Entry','Record income, outcome or savings',$('dSidebarForm'));
+[cNew,$('d-card-budget'),$('d-card-breakdown'),$('d-card-methods'),$('d-card-calc')].forEach((c,i)=>{
+  const body=c.querySelector('.collapsible-body');
+  if(!body.querySelector(':scope>.dx-in')){const w=document.createElement('div');w.className='dx-in';while(body.firstChild)w.appendChild(body.firstChild);body.appendChild(w);}
+  c.style.setProperty('--i',i);c.classList.toggle('collapsed',c.id!=='d-card-budget');
+  const ic=c.querySelector('.collapsible-icon');if(ic)ic.textContent=c.id==='d-card-budget'?'▼':'▶';
+  acc.appendChild(c);
+});
+const _tc0=window.toggleCard;
+window.toggleCard=function(id){
+  const c=$(id);if(!c)return;
+  if(!ACC.includes(id))return _tc0.apply(this,arguments);
+  const opening=c.classList.contains('collapsed');
+  ACC.forEach(o=>{
+    const x=$(o);if(!x)return;
+    const shut=o!==id||!opening;
+    x.classList.toggle('collapsed',shut);
+    const ic=x.querySelector('.collapsible-icon');if(ic)ic.textContent=shut?'▶':'▼';
+  });
+  sync();
+  if(opening)setTimeout(()=>c.scrollIntoView({behavior:'smooth',block:'nearest'}),330);
+};
+window.dxOpen=function(){
+  if($('d-card-new').classList.contains('collapsed'))toggleCard('d-card-new');
+  setTimeout(()=>{try{$('d-desc').focus({preventScroll:true});}catch(e){}},350);
+};
+window.dxClose=function(){if(!$('d-card-new').classList.contains('collapsed'))toggleCard('d-card-new');};
+
+/* ═══════════ 6) REPORTS INSIDE THE WHITE AREA ═══════════ */
+const M={ar:$('arModal'),mc:$('mcModal'),set:$('settingsModal')};
+const isIn=k=>M[k]&&M[k].classList.contains('open')&&M[k].parentNode===content;
+const anyIn=()=>isIn('ar')||isIn('mc')||isIn('set');
+['ar','mc'].forEach(k=>{
+  const b=M[k].querySelector('.ar-back');
+  if(b)b.innerHTML='<span class="dx-ex-x">← Back</span><span class="dx-ex-t">✕ Exit</span>';
+});
+function closeOthers(except){
+  if(except!=='set'&&isIn('set'))closeSettingsModal();
+  if(except!=='ar'&&isIn('ar'))closeAR();
+  if(except!=='mc'&&isIn('mc'))closeMC();
+}
+function place(k){
+  if(isMob())return;
+  closeOthers(k);
+  if(M[k].parentNode!==content)content.appendChild(M[k]);
+  hist.style.display='none';
+}
+function giveBack(k){
+  if(M[k].parentNode===content){document.body.appendChild(M[k]);if(!anyIn())hist.style.display='';}
+}
+const _oa=window.openAR,_ca=window.closeAR,_om=window.openMC,_cm=window.closeMC,_os=window.openSettingsModal,_cs=window.closeSettingsModal;
+window.openAR=function(){place('ar');const r=_oa.apply(this,arguments);sync();return r;};
+window.closeAR=function(){const r=_ca.apply(this,arguments);giveBack('ar');sync();return r;};
+window.openMC=function(){
+  place('mc');const r=_om.apply(this,arguments);
+  const bx=M.mc.querySelector('.modal-box');if(bx)bx.scrollTop=0;
+  sync();return r;
+};
+window.closeMC=function(){const r=_cm.apply(this,arguments);giveBack('mc');sync();return r;};
+window.openSettingsModal=function(){if(!isMob())closeOthers('set');const r=_os.apply(this,arguments);sync();return r;};
+window.closeSettingsModal=function(){const r=_cs.apply(this,arguments);sync();return r;};
+
+/* ═══════════ tiles ═══════════ */
+const tile=k=>side.querySelector('.dx-t[data-k="'+k+'"]');
+function sync(){
+  const open=id=>{const c=$(id);return c&&!c.classList.contains('collapsed');};
+  [['add',open('d-card-new')],['ar',isIn('ar')],['mc',isIn('mc')],['set',isIn('set')]].forEach(([k,v])=>{const t=tile(k);if(t)t.classList.toggle('on',!!v);});
+  document.body.classList.toggle('dx-rpt',isIn('ar')||isIn('mc'));
+}
+side.addEventListener('click',e=>{
+  const b=e.target.closest('.dx-t');if(!b)return;
+  const k=b.dataset.k;
+  if(k==='set'||k==='ins')return;                       // Patch 7 / 7c already handle Panel open + Exit
+  e.stopPropagation();
+  if(k==='add')($('d-card-new').classList.contains('collapsed')?dxOpen():dxClose());
+  else if(k==='ar')(isIn('ar')?closeAR():openAR());
+  else if(k==='mc')(isIn('mc')?closeMC():openMC());
+},true);
+
+
+/* ═══════════ 7) Spending Breakdown: logo in the title + a default icon for every category ═══════════ */
+['d-card-breakdown','m-card-breakdown'].forEach(id=>{
+  const sp=document.querySelector('#'+id+' .collapsible-header span');
+  if(sp&&!/^📊/.test(sp.textContent))sp.textContent='📊 Spending Breakdown';
+});
+const _rbk=window.renderBreakdown;
+window.renderBreakdown=function(){
+  const ci=window.catIcon;
+  window.catIcon=(c,t)=>ci(c,t)||'🏷';
+  try{return _rbk.apply(this,arguments);}finally{window.catIcon=ci;}
+};
+
+/* ═══════════ 8) Repeated: only on the rows · ONE click opens its history, newest on top ═══════════ */
+(function(){
+  const ov=$('dx-rep');if(!ov)return;
+  const key=t=>t.type+'|'+bKey(t.category)+'|'+bKey(t.description);
+  const ab=t=>Math.abs(Math.round(+t.amount||0));
+  const mo=t=>String(t.date).slice(0,7);
+  const group=t=>txs().filter(x=>x.date&&mo(x)===mo(t)&&key(x)===key(t)).sort((a,b)=>a.date.localeCompare(b.date)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  function show(t){
+    const L=group(t),tot=L.reduce((s,x)=>s+ab(x),0),avg=Math.round(tot/L.length),m=mo(t);
+    const mn=new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+    const pl=txs().filter(x=>x.date&&mo(x)===prevMonthOf(m)&&key(x)===key(t)),pt=pl.reduce((s,x)=>s+ab(x),0);
+    const col=t.type==='income'?'var(--inc)':t.type==='savings'?'var(--sav)':'var(--out)';
+    const rows=L.map((x,i)=>{
+      const p=L[i-1],d=p?ab(x)-ab(p):0,wd=new Date(x.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short'});
+      return`<div class="pm-item"><div class="pm-row" data-id="${x.id}"><div class="pm-date"><b>${x.date.slice(8)}</b><span>${MN[+x.date.slice(5,7)-1]}</span></div>
+<div class="pm-info"><div class="pm-amt" style="color:${col}">${fN(ab(x))}<small>EGP</small></div><div class="pm-sub">${wd}${x.payment_type?' · '+escH(x.payment_type):''}${x._note?' · <span style="color:var(--bal);font-weight:700">'+escH(x._note)+'</span>':''}</div></div>
+${d?`<span class="pm-delta ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${fN(Math.abs(d))}</span>`:''}<span class="pm-chev" style="transform:none">›</span></div></div>`;
+    }).reverse().join('');                                  /* newest on top */
+    ov.dataset.id=t.id;
+    ov.innerHTML=`<div class="pm-sheet"><div class="pm-head"><div class="pm-ico" style="background:var(--bal-bg);border-color:var(--bal-soft)">🔁</div>
+<div class="pm-title"><b>${escH(t.description)}</b><span>${escH(t.category)} · ${mn}</span></div><button type="button" class="pm-x" aria-label="Close">✕</button></div>
+<div class="pm-chips"><span class="pm-chip p">${L.length} times</span><span class="pm-chip">Total ${fN(tot)} EGP</span><span class="pm-chip">Avg ${fN(avg)} EGP</span>${pl.length?`<span class="pm-chip">Last month ×${pl.length} · ${fN(pt)}</span>`:''}</div>
+<div class="pm-list" data-s="1">${rows}</div>
+<div style="padding:10px 14px 14px"><button type="button" class="sbtn btn-income" data-a="f" style="padding:10px">🔎 Show in history</button></div></div>`;
+    requestAnimationFrame(()=>ov.classList.add('show'));
+  }
+  /* runs before the row's own click handlers, so one click on the chip is enough */
+  document.addEventListener('click',e=>{
+    const c=e.target.closest&&e.target.closest('#d-txList .dx-rp');if(!c)return;
+    e.stopPropagation();e.preventDefault();
+    const tr=c.closest('tr.tx-row'),t=tr&&txs().find(x=>String(x.id)===String(tr.dataset.id));
+    if(t)show(t);
+  },true);
+  /* the older double-click window is also shown newest-first */
+  new MutationObserver(()=>{
+    const l=ov.querySelector('.pm-list');
+    if(l&&!l.dataset.s){l.dataset.s='1';[...l.children].reverse().forEach(x=>l.appendChild(x));}
+  }).observe(ov,{childList:true});
+})();
+
+/* ═══════════ 9) Refresh = reload the WHOLE code + fetch the newest data (never a blank screen) ═══════════ */
+(function(){
+  const btn=$('dRefresh');if(!btn)return;
+  /* 1) re-read the page source and run it again from scratch (same as opening the app the first time) */
+  async function fullReload(){
+    let src=null;
+    try{
+      if(/^(https?|blob):$/.test(location.protocol)){
+        const r=await fetch(location.href,{cache:'reload'});
+        if(r.ok)src=await r.text();
+      }
+    }catch(e){}
+    if(!src){try{const fe=window.frameElement;if(fe&&fe.srcdoc)src=fe.srcdoc;}catch(e){}}
+    if(src&&/<\/html>/i.test(src)&&src.includes('finance_hub')){
+      document.open();document.write(src);document.close();
+      return true;
+    }
+    return false;
+  }
+  /* 2) if the source cannot be read here: reset the whole app state and fetch every saved record again */
+  async function soft(){
+    closeOthers('');
+    selIds.clear();closeBills();
+    ['d','m'].forEach(c=>clearAllFilters(c));
+    initMonths();
+    $('d-date').value=egyptToday();$('m-date').value=egyptToday();
+    await fetchAll();
+    await loadBudgetsFromCloud();
+    dxClose();
+    if(isMob())switchPage('home');
+    render();
+    toast('Everything reloaded with the latest data','success','↻ Refresh');
+  }
+  btn.onclick=async()=>{
+    if(btn.classList.contains('spinning'))return;
+    btn.classList.add('spinning');
+    if(location.protocol==='file:'){location.reload();return;}
+    try{
+      if(await fullReload())return;          // page was rewritten – nothing more to do
+      await soft();
+    }catch(e){toast('Refresh failed: '+(e.message||e),'error');}
+    btn.classList.remove('spinning');
+  };
+})();
+
+/* ═══════════ render hook ═══════════ */
+const _r=window.render;
+window.render=function(){
+  reset();
+  const r=_r.apply(this,arguments);
+  try{
+    sync();
+  }catch(e){}
+  return r;
+};
+render();
 })();
 </script>
 </body>
