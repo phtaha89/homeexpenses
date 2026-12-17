@@ -6293,23 +6293,69 @@ window.render=function(){const r=_rp.apply(this,arguments);try{paint();}catch(e)
 render();
 })();
 </script>
-/* ═══════════ 9) Refresh = re-fetch everything in place (no page rewrite) ═══════════ */
+<!-- ═══════════ PATCH 9 (FIXED) — Refresh: safe in-place re-fetch, no page rewrite, no out-of-scope calls ═══════════ -->
+<script>
 (function(){
-  const btn=$('dRefresh');if(!btn)return;
-  btn.onclick=async()=>{
-    if(btn.classList.contains('spinning'))return;
-    btn.classList.add('spinning');
-    try{
-      closeOthers('');
-      selIds.clear();closeBills();
-      ['d','m'].forEach(c=>clearAllFilters(c));
-      await fetchAll();
-      await loadBudgetsFromCloud();
-      render();
-      toast('Everything reloaded with the latest data','success','↻ Refresh');
-    }catch(e){toast('Refresh failed: '+(e.message||e),'error');}
-    btn.classList.remove('spinning');
-  };
+const btn=$('dRefresh');if(!btn)return;
+
+btn.onclick=async()=>{
+  if(btn.classList.contains('spinning'))return;
+  btn.classList.add('spinning');
+
+  try{
+    /* ── close every open overlay using only GLOBAL functions ── */
+    if(typeof closeBills==='function')closeBills();
+    if(typeof closeSettingsModal==='function')closeSettingsModal();
+    if(typeof closeAR==='function')closeAR();
+    if(typeof closeMC==='function')closeMC();
+    if(typeof closeDetail==='function')closeDetail();
+    if(typeof closeBulkModal==='function')closeBulkModal();
+    if(typeof closeDelConfirm==='function')closeDelConfirm();
+    if(typeof closeMethodConfirm==='function')closeMethodConfirm();
+    if(typeof closeBillModal==='function')closeBillModal();
+    if(typeof closeIconPicker==='function')closeIconPicker();
+    if(typeof billClosePayments==='function')billClosePayments();
+
+    /* ── reset selection + filters (without triggering render yet) ── */
+    selIds.clear();
+    ['d','m'].forEach(c=>{
+      ['search','catFilter','dateFrom','dateTo'].forEach(k=>{
+        const e=$(c+'-'+k); if(e) e.value='';
+      });
+      if(typeof resetTypeFilter==='function')resetTypeFilter();
+    });
+
+    /* ── pull the freshest data from Supabase ── */
+    await fetchAll();
+    await loadBudgetsFromCloud();
+
+    /* ── rebuild dropdowns / month selects so new categories & methods appear ── */
+    if(typeof initMonths==='function')initMonths();
+    const today=egyptToday();
+    if($('d-date'))$('d-date').value=today;
+    if($('m-date'))$('m-date').value=today;
+    if(typeof setType==='function'){setType($('d-type')?.value||'outcome','d');setType($('m-type')?.value||'outcome','m');}
+
+    /* ── single render pass ── */
+    render();
+
+    /* ── restore the history card if a report/panel was covering it ── */
+    const hist=$('d-pager')&&$('d-pager').closest('.card');
+    if(hist&&!$('settingsModal').classList.contains('open')
+          &&!$('arModal').classList.contains('open')
+          &&!$('mcModal').classList.contains('open')){
+      hist.style.display='';
+    }
+
+    toast('Everything reloaded with the latest data','success','↻ Refresh');
+  }catch(e){
+    console.error('Refresh error:',e);
+    toast('Refresh failed: '+(e.message||e),'error');
+  }
+
+  btn.classList.remove('spinning');
+};
 })();
+</script>
 </body>
 </html>
