@@ -6293,5 +6293,23 @@ window.render=function(){const r=_rp.apply(this,arguments);try{paint();}catch(e)
 render();
 })();
 </script>
+/* ═══════════ 9) Refresh = re-fetch everything in place (no page rewrite) ═══════════ */
+(function(){
+  const btn=$('dRefresh');if(!btn)return;
+  btn.onclick=async()=>{
+    if(btn.classList.contains('spinning'))return;
+    btn.classList.add('spinning');
+    try{
+      closeOthers('');
+      selIds.clear();closeBills();
+      ['d','m'].forEach(c=>clearAllFilters(c));
+      await fetchAll();
+      await loadBudgetsFromCloud();
+      render();
+      toast('Everything reloaded with the latest data','success','↻ Refresh');
+    }catch(e){toast('Refresh failed: '+(e.message||e),'error');}
+    btn.classList.remove('spinning');
+  };
+})();
 </body>
-</html> 
+</html>
