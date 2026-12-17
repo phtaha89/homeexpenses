@@ -6178,5 +6178,120 @@ window.render=function(){
 render();
 })();
 </script>
+<!-- ═══════════ PATCH 8 — mobile: original layout + #F5FBFF background · 4 boxes same as PC · slim top messages on PC · search payee + description ═══════════
+     Paste ONCE right before </body>, AFTER Patch 7e. -->
+<style>
+/* ── 1) backgrounds: PC keeps the lavender-blue, mobile uses F5FBFF ── */
+:root{--bg:#e9eefb}
+body{background:var(--bg)}
+@media(min-width:1024px){
+body{background:#e9eefb}
+#desktopWrap{background:radial-gradient(900px 520px at 105% -10%,rgba(0,122,255,.14),transparent 60%),radial-gradient(760px 520px at -5% 112%,rgba(139,92,246,.12),transparent 60%),#e9eefb}
+}
+@media(max-width:1023px){
+:root{--bg:#F5FBFF}
+body{background:#F5FBFF}
+}
+
+/* ── 2) the 4 boxes: pill label · big value · soft note · progress bar (PC + mobile) ── */
+.s-inc{--ac:var(--inc);--ct:#1f9d45;--ab:rgba(52,199,89,.16);--ag:var(--inc-bg)}
+.s-out{--ac:var(--out);--ct:#e0281e;--ab:rgba(255,59,48,.14);--ag:var(--out-bg)}
+.s-sav{--ac:var(--sav);--ct:#d97706;--ab:rgba(255,149,0,.17);--ag:var(--sav-bg)}
+.s-bal{--ac:var(--bal);--ct:#0a66d6;--ab:rgba(0,122,255,.14);--ag:var(--bal-bg)}
+.s-bal.neg{--ac:var(--out)}
+:is(.d-stats-row,#page-home .stats-grid) .stat-card{
+  position:relative;overflow:hidden;border:none!important;border-radius:18px;box-shadow:var(--sh2);
+  padding:13px 15px 18px;background:linear-gradient(135deg,#fff 40%,var(--ag))}
+:is(.d-stats-row,#page-home .stats-grid) .stat-label{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px 3px 7px;margin-bottom:9px;border-radius:99px;background:var(--ab);color:var(--ct)}
+:is(.d-stats-row,#page-home .stats-grid) .stat-dot{width:auto;height:auto;border-radius:0;background:none!important;font-size:8px;line-height:1}
+:is(.d-stats-row,#page-home .stats-grid) .s-inc .stat-dot::before{content:"▲"}
+:is(.d-stats-row,#page-home .stats-grid) .s-out .stat-dot::before{content:"▼"}
+:is(.d-stats-row,#page-home .stats-grid) .s-sav .stat-dot::before{content:"◆"}
+:is(.d-stats-row,#page-home .stats-grid) .s-bal .stat-dot::before{content:"●"}
+:is(.d-stats-row,#page-home .stats-grid) .stat-card::before{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--ab)}
+:is(.d-stats-row,#page-home .stats-grid) .stat-card::after{
+  content:"";position:absolute;left:0;bottom:0;top:auto;right:auto;width:var(--w,0%);height:4px;border-radius:0 4px 4px 0;
+  background:var(--ac);opacity:1;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+:is(.d-stats-row,#page-home .stats-grid) .carry-note{margin-top:5px;font-weight:600}
+
+/* ── 3) PC: slim messages in the top row, right after the refresh button ── */
+@media(min-width:1024px){
+#toast{height:30px;min-width:0!important;width:fit-content;max-width:440px;padding:0 14px 0 5px!important;gap:8px!important;border-radius:99px!important;
+  transform:translateX(-14px)!important;box-shadow:0 6px 18px rgba(10,42,102,.14)!important;border:1px solid rgba(255,255,255,.5)!important;line-height:1}
+#toast.show{transform:none!important}
+#toast.success{background:rgba(232,245,233,.97);border-color:var(--inc-soft)!important}
+#toast.error{background:rgba(255,235,238,.97);border-color:var(--out-soft)!important}
+#toast.info{background:rgba(227,242,253,.97);border-color:var(--bal-soft)!important}
+#toast .toast-icon{width:20px;height:20px;font-size:10px}
+#toast .toast-body{display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden}
+#toast .toast-title{font-size:11.5px;margin:0}
+#toast .toast-msg{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+#toast .toast-msg:empty{display:none}
+#undoBar{height:30px;min-width:0!important;max-width:460px;padding:0 5px 0 8px!important;gap:8px!important;border-radius:99px!important;font-size:11px;
+  box-shadow:0 6px 18px rgba(224,40,30,.3)!important;transform:translateX(-14px)!important;transition:transform .3s,opacity .25s}
+#undoBar.show{transform:none!important}
+#undoBar .ub-ic{width:18px;height:18px;font-size:10px}
+#undoBar .ub-btn{padding:3px 11px;font-size:10.5px}
+#undoBar .ub-p{height:2px}
+}
+</style>
+<script>
+(function(){
+if(window._p8)return;window._p8=1;
+
+/* ═══ A) slim messages: place next to the refresh button (PC) ═══ */
+function topPos(el){
+  if(!el||isMob())return;
+  const b=$('dRefresh');if(!b)return;
+  const r=b.getBoundingClientRect();if(!r.width)return;
+  el.style.setProperty('left',(r.right+10)+'px','important');
+  el.style.setProperty('top',(r.top+(r.height-30)/2)+'px','important');
+  el.style.setProperty('right','auto','important');
+  el.style.setProperty('bottom','auto','important');
+}
+const _t8=window.toast;
+window.toast=function(){const r=_t8.apply(this,arguments);try{topPos($('toast'));}catch(e){}return r;};
+const _u8=window.undoBar;
+if(_u8)window.undoBar=function(){const r=_u8.apply(this,arguments);try{topPos($('undoBar'));}catch(e){}return r;};
+
+/* ═══ B) search = payee + description + category + method (PC + mobile) ═══ */
+let S8=null;
+const _pr=window.pageRows;
+window.pageRows=function(rows){
+  if(S8){
+    const e=$(S8.c+'-search');if(e)e.value=S8.raw;
+    const words=S8.term.split(/\s+/).filter(Boolean);
+    rows=rows.filter(t=>{
+      const h=[t.description,t._note,t.category,t.payment_type].join(' ').toLowerCase();
+      return words.every(w=>h.includes(w));
+    });
+    visFiltered=rows;S8=null;
+  }
+  return _pr.call(this,rows);
+};
+const _r8=window.render;
+window.render=function(){
+  const c=isMob()?'m':'d',e=$(c+'-search');
+  const raw=e?e.value:'',term=raw.trim().toLowerCase();
+  if(!e||!term)return _r8.apply(this,arguments);
+  S8={c,raw,term};e.value='';
+  try{return _r8.apply(this,arguments);}
+  finally{e.value=raw;S8=null;}
+};
+['d-search','m-search'].forEach(id=>{const e=$(id);if(e)e.placeholder='Search payee, description, category, method…';});
+
+/* ═══ C) fill the progress bars on every render ═══ */
+function paint(){
+  const x=mTot(getPeriod()),b=x.inc,p=v=>b>0?Math.max(0,Math.min(100,v/b*100)):0;
+  [['inc',100],['out',p(x.out)],['sav',p(x.sav)],['bal',p(x.close)]].forEach(([k,v])=>['d-','m-'].forEach(pre=>{
+    const e=$(pre+k),c=e&&e.closest('.stat-card');if(c)c.style.setProperty('--w',v.toFixed(1)+'%');
+  }));
+}
+const _rp=window.render;
+window.render=function(){const r=_rp.apply(this,arguments);try{paint();}catch(e){}return r;};
+render();
+})();
+</script>
 </body>
-</html>
+</html> 
