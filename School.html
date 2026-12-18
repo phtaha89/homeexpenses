@@ -974,7 +974,7 @@ function gen(){
 }
 function saveItem(){
  const n0=S.items.length;let cat=$('i_c').value;
- if(cat==='__new'){cat=$('i_nc').value.trim();if(!cat)return err('Enter a name for the new category.');if(!S.cats.includes(cat)){S.cats.push(cat);run(sb.from('categories').insert({name:cat}))}}
+ if(cat==='__new'){cat=$('i_nc').value.trim();if(!cat)return err('Enter a name for the new category.');if(!S.cats.includes(cat)){S.cats.push(cat);run(sb.from('school_categories').insert({name:cat}))}}
  const name=$('i_n').value.trim(),amt=+$('i_a').value,date=$('i_d').value,kid=$('i_k').value,year=$('i_y').value;
  if(!name)return err('Enter an item name.');
  if(!(amt>0))return err('Enter an amount greater than zero.');
@@ -1009,12 +1009,12 @@ async function fetchAll(t){
  return out;
 }
 async function loadAll(){
- const[k,it,c,b,st]=await Promise.all([fetchAll('kids'),fetchAll('items'),fetchAll('categories'),fetchAll('budgets'),sb.from('settings').select('*').maybeSingle()]);
+ const[k,it,c,b,st]=await Promise.all([fetchAll('kids'),fetchAll('items'),fetchAll('school_categories'),fetchAll('budgets'),sb.from('settings').select('*').maybeSingle()]);
  if(st.error)throw st.error;
  S.kids=k.map(r=>({id:r.id,name:r.name,birth:r.birth||'',school:r.school,cls:r.cls,study:r.study}));
  S.items=it.map(fromItem);
  S.cats=c.map(r=>r.name);
- if(!S.cats.length){S.cats=[...DEF];await sb.from('categories').insert(DEF.map(name=>({name})))}
+ if(!S.cats.length){S.cats=[...DEF];await sb.from('school_categories').insert(DEF.map(name=>({name})))}
  S.budgets={};b.forEach(r=>{S.budgets[r.kid_id+'|'+r.school_year]=+r.amount});
  const x=st.data||{};S.cur=x.currency||'EGP';S.years=x.plan_years||[];S.remind=x.remind_days||7;S.lastN=x.last_notified||'';
 }
