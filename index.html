@@ -363,8 +363,6 @@
     .um-item:disabled { opacity:.6; cursor:wait; }
     .um-item.um-danger { color: var(--danger); }
     .um-item.um-danger:hover { background:#fdf0f0; }
-    .um-msg { display:none; font-size:12px; color:var(--text-muted); padding:2px 12px 8px; line-height:1.4; }
-    .um-msg.show { display:block; }
 
     #nav-overlay {
       position:fixed; inset:0;
@@ -473,7 +471,7 @@
       animation: fadeIn .4s ease both;
     }
 
-    #page-home {
+    #page-home, #page-settings {
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
     }
@@ -533,6 +531,18 @@
       border: none;
       background: white;
     }
+
+    /* SETTINGS */
+    .settings-wrap{padding:28px 20px;max-width:560px;margin:0 auto}
+    .settings-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin-bottom:18px}
+    .settings-card h3{font-size:15px;margin-bottom:4px}
+    .settings-card .hint{font-size:12.5px;color:var(--text-muted);margin-bottom:14px;line-height:1.5}
+    .btn-primary{width:100%;padding:12px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:#fff;border:none;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer}
+    .btn-primary:disabled{opacity:.7;cursor:wait}
+    .set-msg{display:none;font-size:12.5px;margin-top:12px;padding:9px 12px;border-radius:8px;line-height:1.4}
+    .set-msg.show{display:block}
+    .set-msg.ok{background:var(--teal-soft);color:#0e7f70}
+    .set-msg.err{background:#fdf0f0;color:var(--danger)}
 
     @keyframes fadeIn { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
     @keyframes shake  { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 60%{transform:translateX(8px)} }
@@ -631,8 +641,7 @@
         <div class="user-avatar" id="um-avatar">TM</div>
         <div class="user-info"><strong id="um-email">Taha Moh</strong><small>Administrator</small></div>
       </div>
-      <button class="um-item" id="btn-passkey" onclick="registerBiometric()">🔐 Enable biometric login</button>
-      <div class="um-msg" id="um-msg"></div>
+      <button class="um-item" onclick="showPage('settings')">⚙️ Settings</button>
       <button class="um-item um-danger" onclick="doLogout()">⏻ log out</button>
     </div>
 
@@ -665,6 +674,7 @@
         <button class="nav-link"        data-page="school"  onclick="showPage('school')">🎒 School Budget</button>
         <button class="nav-link"        data-page="notes"   onclick="showPage('notes')">📝 Notes</button>
         <button class="nav-link"        data-page="rates"   onclick="showPage('rates')">💵 Dollar & Gold Rates</button>
+        <button class="nav-link"        data-page="settings" onclick="showPage('settings')">⚙️ Settings</button>
       </div>
 
       <div class="sidebar-footer">
@@ -720,27 +730,49 @@
 
       <!-- FINANCE -->
       <section id="page-finance" class="page-section">
-        <iframe src="Finance.html" class="module-container" title="Finance Manager"></iframe>
+        <iframe data-src="Finance.html" class="module-container" title="Finance Manager"></iframe>
       </section>
 
       <!-- AUTO -->
       <section id="page-auto" class="page-section">
-        <iframe src="AutoTrack.html" class="module-container" title="AutoTrack"></iframe>
+        <iframe data-src="AutoTrack.html" class="module-container" title="AutoTrack"></iframe>
       </section>
 
       <!-- RATES -->
       <section id="page-rates" class="page-section">
-        <iframe src="Rates.html" class="module-container" title="Dollar & Gold Rates"></iframe>
+        <iframe data-src="Rates.html" class="module-container" title="Dollar & Gold Rates"></iframe>
       </section>
 
       <!-- SCHOOL -->
       <section id="page-school" class="page-section">
-        <iframe src="School.html" class="module-container" title="School Budget"></iframe>
+        <iframe data-src="School.html" class="module-container" title="School Budget"></iframe>
       </section>
 
       <!-- NOTES -->
       <section id="page-notes" class="page-section">
-        <iframe src="notes.html" class="module-container" title="Notes"></iframe>
+        <iframe data-src="notes.html" class="module-container" title="Notes"></iframe>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="page-settings" class="page-section">
+        <div class="settings-wrap">
+          <div class="settings-card" id="bio-card">
+            <h3>🔐 Biometric login</h3>
+            <p class="hint">Register this device to sign in with Face ID / fingerprint.</p>
+            <button class="btn-primary" id="btn-passkey" onclick="registerBiometric()">Enable biometric login</button>
+            <div class="set-msg" id="bio-msg"></div>
+          </div>
+
+          <div class="settings-card">
+            <h3>🔑 Change password</h3>
+            <p class="hint">Enter your current password, then choose a new one (8+ characters).</p>
+            <div class="field"><label>Current password</label><input type="password" id="pw-current" autocomplete="current-password"></div>
+            <div class="field"><label>New password</label><input type="password" id="pw-new" autocomplete="new-password"></div>
+            <div class="field"><label>Confirm new password</label><input type="password" id="pw-confirm" autocomplete="new-password"></div>
+            <button class="btn-primary" id="btn-pw" onclick="changePassword()">Update password</button>
+            <div class="set-msg" id="pw-msg"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -837,11 +869,38 @@
       auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, experimental: { passkey: true } }
     });
 
+    const LOGGED_OUT_KEY = 'taha_vault_logged_out';
+
+    function wipeAuthStorage() {
+      [localStorage, sessionStorage].forEach(st => {
+        Object.keys(st).filter(k => k.startsWith('sb-')).forEach(k => st.removeItem(k));
+      });
+      localStorage.removeItem(PAGE_KEY);
+      localStorage.removeItem(REMEMBER_KEY);
+    }
+
+    function unloadModules() {
+      document.querySelectorAll('iframe[data-src]').forEach(f => { f.src = 'about:blank'; });
+    }
+
+    function showLogin() {
+      unloadModules();
+      document.getElementById('app').classList.remove('visible');
+      document.getElementById('login-screen').classList.remove('hide');
+      document.getElementById('login-screen').classList.add('active');
+      document.getElementById('inp-user').value = '';
+      document.getElementById('inp-pass').value = '';
+      document.getElementById('chk-remember').checked = true;
+      document.getElementById('login-error').classList.remove('show');
+      closeNav();
+      closeUserMenu();
+    }
+
     // Show the biometric button only where WebAuthn exists (needs HTTPS)
     if (window.PublicKeyCredential && window.isSecureContext) {
       document.getElementById('login-card').classList.add('bio-on');
     } else {
-      document.getElementById('btn-passkey').style.display = 'none';
+      document.getElementById('bio-card').style.display = 'none';
     }
 
     /* Particles for intro */
@@ -859,8 +918,13 @@
     window.addEventListener('load', async () => {
       let session = null;
       try {
-        const res = await sb.auth.getSession();
-        session = res.data.session;
+        if (localStorage.getItem(LOGGED_OUT_KEY) === '1') {
+          try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+          wipeAuthStorage();              // stay logged out
+        } else {
+          const res = await sb.auth.getSession();
+          session = res.data.session;
+        }
       } catch (e) {}
 
       setTimeout(() => {
@@ -881,25 +945,16 @@
       }, 3200);
     });
 
-    // Replace your existing sb.auth.onAuthStateChange with this:
-sb.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') {
-    // If the app is currently visible, smoothly transition back to login
-    // (Handles cases where user is signed out from another tab/device)
-    if (document.getElementById('app').classList.contains('visible')) {
-      document.getElementById('app').classList.remove('visible');
-      document.getElementById('login-screen').classList.remove('hide');
-      document.getElementById('login-screen').classList.add('active');
-      
-      // Clear storage to prevent auto-relogin
-      localStorage.removeItem(PAGE_KEY);
-      localStorage.removeItem('sb-zitouedzklygvejqosul-auth-token');
-      sessionStorage.clear();
-    }
-  }
-});
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && document.getElementById('app').classList.contains('visible')) {
+        localStorage.setItem(LOGGED_OUT_KEY, '1');
+        wipeAuthStorage();
+        showLogin();
+      }
+    });
 
     function startApp(user) {
+      localStorage.removeItem(LOGGED_OUT_KEY);
       if (user && user.email) {
         document.getElementById('user-email').textContent = user.email;
         document.getElementById('um-email').textContent   = user.email;
@@ -977,7 +1032,7 @@ sb.auth.onAuthStateChange((event, session) => {
         const cancelled = /cancel|abort|not allowed|timed out/i.test(error.message || '');
         errBox.textContent = '⚠️ ' + (cancelled
           ? 'Biometric sign-in was cancelled.'
-          : (error.message || 'Biometric sign-in failed.') + ' If this is your first time, sign in with your password and enable biometric login from the TA menu.');
+          : (error.message || 'Biometric sign-in failed.') + ' If this is your first time, sign in with your password and enable biometric login from Settings.');
         errBox.classList.add('show');
         card.style.animation = 'shake 0.35s ease';
         setTimeout(() => { card.style.animation = ''; }, 350);
@@ -991,27 +1046,56 @@ sb.auth.onAuthStateChange((event, session) => {
       }, 500);
     }
 
+    function setMsg(id, type, text) {
+      const el = document.getElementById(id);
+      el.className = 'set-msg show ' + type;
+      el.textContent = text;
+    }
+
     async function registerBiometric() {
       const btn = document.getElementById('btn-passkey');
-      const msg = document.getElementById('um-msg');
-      msg.classList.add('show');
-
       if (typeof sb.auth.registerPasskey !== 'function') {
-        msg.textContent = '⚠️ Passkeys are not available in this version.';
+        setMsg('bio-msg', 'err', 'Passkeys are not available in this version.');
         return;
       }
-
       btn.disabled = true;
-      msg.textContent = 'Follow the prompt on your device…';
+      setMsg('bio-msg', 'ok', 'Follow the prompt on your device…');
       const { error } = await sb.auth.registerPasskey();
       btn.disabled = false;
-
       if (error) {
-        msg.textContent = error.code === 'webauthn_credential_exists'
-          ? '✅ This device is already registered.'
-          : '⚠️ ' + (error.message || 'Could not enable biometric login.');
+        if (error.code === 'webauthn_credential_exists') setMsg('bio-msg', 'ok', 'This device is already registered.');
+        else setMsg('bio-msg', 'err', error.message || 'Could not enable biometric login.');
       } else {
-        msg.textContent = '✅ Biometric login enabled. Next time use "Sign in with Face ID / Fingerprint".';
+        setMsg('bio-msg', 'ok', 'Biometric login enabled. Use "Sign in with Face ID / Fingerprint" next time.');
+      }
+    }
+
+    async function changePassword() {
+      const cur = document.getElementById('pw-current').value;
+      const n1  = document.getElementById('pw-new').value;
+      const n2  = document.getElementById('pw-confirm').value;
+      const btn = document.getElementById('btn-pw');
+
+      if (!cur || !n1 || !n2) return setMsg('pw-msg', 'err', 'Fill in all three fields.');
+      if (n1.length < 8)      return setMsg('pw-msg', 'err', 'New password must be at least 8 characters.');
+      if (n1 !== n2)          return setMsg('pw-msg', 'err', 'New passwords do not match.');
+      if (n1 === cur)         return setMsg('pw-msg', 'err', 'New password must differ from the current one.');
+
+      btn.disabled = true;
+      try {
+        const { data: { user } } = await sb.auth.getUser();
+        const { error: e1 } = await sb.auth.signInWithPassword({ email: user.email, password: cur });
+        if (e1) { setMsg('pw-msg', 'err', 'Current password is incorrect.'); return; }
+
+        const { error: e2 } = await sb.auth.updateUser({ password: n1 });
+        if (e2) { setMsg('pw-msg', 'err', e2.message || 'Could not update password.'); return; }
+
+        ['pw-current', 'pw-new', 'pw-confirm'].forEach(id => document.getElementById(id).value = '');
+        setMsg('pw-msg', 'ok', 'Password updated.');
+      } catch (err) {
+        setMsg('pw-msg', 'err', 'Something went wrong. Try again.');
+      } finally {
+        btn.disabled = false;
       }
     }
 
@@ -1020,7 +1104,6 @@ sb.auth.onAuthStateChange((event, session) => {
       const open = document.getElementById('user-menu').classList.toggle('open');
       document.getElementById('top-initials').classList.toggle('open', open);
       if (open) closeNav();
-      else document.getElementById('um-msg').classList.remove('show');
     }
 
     function closeUserMenu() {
@@ -1035,37 +1118,12 @@ sb.auth.onAuthStateChange((event, session) => {
     });
 
     async function doLogout() {
-  // 1. Attempt Supabase log out (global ensures it's cleared on the server too)
-  try {
-    await sb.auth.signOut({ scope: 'global' });
-  } catch (err) {
-    console.warn("log out warning (continuing with local cleanup):", err);
-  }
-
-  // 2. Force clear all auth-related storage to guarantee no residual session
-  localStorage.removeItem(PAGE_KEY);
-  localStorage.removeItem(REMEMBER_KEY);
-  // Clear Supabase's default storage key (based on your project ref)
-  localStorage.removeItem('sb-zitouedzklygvejqosul-auth-token');
-  sessionStorage.clear();
-
-  // 3. Immediately switch UI back to login screen WITHOUT reloading.
-  // This prevents the 4-second intro animation from playing again 
-  // and avoids mobile browser bfcache (back/forward cache) issues.
-  document.getElementById('app').classList.remove('visible');
-  document.getElementById('login-screen').classList.remove('hide');
-  document.getElementById('login-screen').classList.add('active');
-
-  // 4. Reset login form state
-  document.getElementById('inp-user').value = '';
-  document.getElementById('inp-pass').value = '';
-  document.getElementById('chk-remember').checked = true;
-  document.getElementById('login-error').classList.remove('show');
-
-  // 5. Ensure any open menus/nav are closed
-  closeNav();
-  closeUserMenu();
-}
+      localStorage.setItem(LOGGED_OUT_KEY, '1');   // block auto-login first
+      unloadModules();                             // kill iframes so they can't re-save the session
+      try { await sb.auth.signOut({ scope: 'global' }); } catch (err) { console.warn(err); }
+      wipeAuthStorage();
+      showLogin();
+    }
 
     const PAGE_TITLES = {
       home:    'Home',
@@ -1073,7 +1131,8 @@ sb.auth.onAuthStateChange((event, session) => {
       auto:    'AutoTrack',
       rates:   'Dollar & Gold Rates',
       school:  'School Budget',
-      notes:   'Notes'
+      notes:   'Notes',
+      settings: 'Settings'
     };
 
     const PAGE_ICONS = {
@@ -1082,13 +1141,18 @@ sb.auth.onAuthStateChange((event, session) => {
       auto:    '🚗',
       rates:   '💵',
       school:  '🎒',
-      notes:   '📝'
+      notes:   '📝',
+      settings: '⚙️'
     };
 
     function showPage(pageId, isInit) {
       document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
       const target = document.getElementById('page-' + pageId);
       if (target) target.classList.add('active');
+      if (target) {
+        const f = target.querySelector('iframe[data-src]');
+        if (f && f.getAttribute('src') !== f.dataset.src) f.src = f.dataset.src;
+      }
 
       document.querySelectorAll('.nav-link').forEach(l => {
         l.classList.toggle('active', l.getAttribute('data-page') === pageId);
