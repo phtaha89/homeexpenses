@@ -633,7 +633,7 @@
       </div>
       <button class="um-item" id="btn-passkey" onclick="registerBiometric()">🔐 Enable biometric login</button>
       <div class="um-msg" id="um-msg"></div>
-      <button class="um-item um-danger" onclick="doLogout()">⏻ Sign Out</button>
+      <button class="um-item um-danger" onclick="doLogout()">⏻ log out</button>
     </div>
 
     <div id="nav-overlay" onclick="closeNav()"></div>
@@ -672,7 +672,7 @@
           <div class="user-avatar" id="user-avatar">TM</div>
           <div class="user-info"><strong id="user-email">Taha Moh</strong><small>Administrator</small></div>
         </div>
-        <button class="btn-logout" onclick="doLogout()">⏻ &nbsp;Sign Out</button>
+        <button class="btn-logout" onclick="doLogout()">⏻ &nbsp;log out</button>
       </div>
     </nav>
 
@@ -881,12 +881,23 @@
       }, 3200);
     });
 
-    // If the session ends (signed out elsewhere / refresh failed), go back to login
-    sb.auth.onAuthStateChange(event => {
-      if (event === 'SIGNED_OUT' && document.getElementById('app').classList.contains('visible')) {
-        window.location.reload();
-      }
-    });
+    // Replace your existing sb.auth.onAuthStateChange with this:
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') {
+    // If the app is currently visible, smoothly transition back to login
+    // (Handles cases where user is signed out from another tab/device)
+    if (document.getElementById('app').classList.contains('visible')) {
+      document.getElementById('app').classList.remove('visible');
+      document.getElementById('login-screen').classList.remove('hide');
+      document.getElementById('login-screen').classList.add('active');
+      
+      // Clear storage to prevent auto-relogin
+      localStorage.removeItem(PAGE_KEY);
+      localStorage.removeItem('sb-zitouedzklygvejqosul-auth-token');
+      sessionStorage.clear();
+    }
+  }
+});
 
     function startApp(user) {
       if (user && user.email) {
@@ -1024,10 +1035,37 @@
     });
 
     async function doLogout() {
-      await sb.auth.signOut();
-      localStorage.removeItem(PAGE_KEY);
-      window.location.reload();
-    }
+  // 1. Attempt Supabase log out (global ensures it's cleared on the server too)
+  try {
+    await sb.auth.signOut({ scope: 'global' });
+  } catch (err) {
+    console.warn("log out warning (continuing with local cleanup):", err);
+  }
+
+  // 2. Force clear all auth-related storage to guarantee no residual session
+  localStorage.removeItem(PAGE_KEY);
+  localStorage.removeItem(REMEMBER_KEY);
+  // Clear Supabase's default storage key (based on your project ref)
+  localStorage.removeItem('sb-zitouedzklygvejqosul-auth-token');
+  sessionStorage.clear();
+
+  // 3. Immediately switch UI back to login screen WITHOUT reloading.
+  // This prevents the 4-second intro animation from playing again 
+  // and avoids mobile browser bfcache (back/forward cache) issues.
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('login-screen').classList.remove('hide');
+  document.getElementById('login-screen').classList.add('active');
+
+  // 4. Reset login form state
+  document.getElementById('inp-user').value = '';
+  document.getElementById('inp-pass').value = '';
+  document.getElementById('chk-remember').checked = true;
+  document.getElementById('login-error').classList.remove('show');
+
+  // 5. Ensure any open menus/nav are closed
+  closeNav();
+  closeUserMenu();
+}
 
     const PAGE_TITLES = {
       home:    'Home',
