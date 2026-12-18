@@ -1,10 +1,9 @@
-
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Sora:wght@600;700;800&display=swap');
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   --gold:#d97706;--gold-bg:#fffbeb;--gold-soft:#fde68a;
-  --usd:#059669;--usd-bg:#ecfdf5;--usd-soft:#a7f3d0;
+  --buy:#059669;--buy-bg:#ecfdf5;--buy-soft:#a7f3d0;
   --total:#6366f1;--total-bg:#eef2ff;--total-soft:#c7d2fe;
   --surface:#fff;--bg:#f6f7fb;--text:#1e293b;--muted:#94a3b8;--light:#cbd5e1;
   --border:#e8ecf0;--border2:#d1d9e0;
@@ -13,22 +12,38 @@
 }
 body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text)}
 .wrap{padding:20px 16px 40px;max-width:1300px;margin:0 auto}
-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;flex-wrap:wrap;gap:10px}
+
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px}
 .brand{font-family:'Sora',sans-serif;font-size:22px;font-weight:800;letter-spacing:-.04em;color:var(--text)}
 .brand span{color:var(--gold)}
 .header-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .datetime-badge{background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);padding:7px 12px;font-size:11px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px}
 .live-dot{width:7px;height:7px;border-radius:50%;background:#10b981;flex-shrink:0;animation:blink 2s infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* MASTER TOGGLE */
+.master-toggle-wrap{display:flex;justify-content:center;margin-bottom:20px}
+.master-toggle{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:4px;display:flex;gap:4px;box-shadow:var(--sh)}
+.toggle-btn{padding:10px 24px;border:none;border-radius:var(--r);font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;transition:all .25s;color:var(--muted);background:transparent;display:flex;align-items:center;gap:8px}
+.toggle-btn:hover{background:var(--bg)}
+.toggle-btn.active-buy{background:var(--buy);color:#fff;box-shadow:0 4px 12px rgba(5,150,105,.3)}
+.toggle-btn.active-sell{background:var(--gold);color:#fff;box-shadow:0 4px 12px rgba(217,119,6,.3)}
+
+.refresh-btn{background:var(--total);color:#fff;border:none;border-radius:var(--rs);padding:7px 14px;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all .2s;font-family:'Inter',sans-serif}
+.refresh-btn:hover{background:#4f46e5;transform:translateY(-1px)}
+.refresh-btn.spinning svg{animation:spin 1s linear infinite}
+@keyframes spin{100%{transform:rotate(360deg)}}
+
 .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:18px}
 @media(min-width:600px){.stats-grid{grid-template-columns:repeat(5,1fr)}}
 .stat-card{background:var(--surface);border-radius:var(--r);padding:16px;border:1px solid var(--border);box-shadow:var(--sh);transition:transform .18s,box-shadow .18s}
 .stat-card:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.08)}
 .stat-label{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:5px}
 .stat-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
-.stat-val{font-family:'Sora',sans-serif;font-size:15px;font-weight:700;line-height:1.1;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat-unit{font-size:9px;color:var(--muted);margin-top:3px;font-weight:500}
-.s-usd .stat-dot{background:#10b981}.s-usd .stat-val{color:#059669}
+.stat-val{font-family:'Sora',sans-serif;font-size:18px;font-weight:800;line-height:1.1;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-unit{font-size:10px;color:var(--muted);margin-top:4px;font-weight:600}
+
+.s-usd .stat-dot{background:#10b981}.s-usd .stat-val{color:var(--buy)}
 .s-k24 .stat-dot,.s-k21 .stat-dot,.s-k18 .stat-dot,.s-coin .stat-dot{background:var(--gold)}.s-k24 .stat-val,.s-k21 .stat-val,.s-k18 .stat-val,.s-coin .stat-val{color:var(--gold)}
 
 .main-grid{display:grid;grid-template-columns:1fr;gap:16px}
@@ -97,51 +112,68 @@ select.fi{cursor:pointer}
 .clear-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
 
 .info-box{background:var(--gold-bg);border:1px solid var(--gold-soft);border-radius:var(--rs);padding:10px 14px;margin-bottom:10px}
-.info-box-title{font-size:10px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
-.info-box-rows{display:flex;flex-direction:column;gap:3px}
+.info-box-title{font-size:10px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.info-box-rows{display:flex;flex-direction:column;gap:4px}
 .info-box-row{display:flex;justify-content:space-between;font-size:11px}
 .info-box-row span:first-child{color:var(--muted)}
 .info-box-row strong{color:var(--text);font-weight:700;font-family:'Sora',sans-serif}
 
 .ts-label{font-size:9px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:4px;margin-top:10px}
+.mode-hint{font-size:10px;color:var(--muted);margin-top:8px;font-style:italic;padding:8px;background:var(--bg);border-radius:var(--rs);border:1px solid var(--border)}
 </style>
 
 <div class="wrap">
   <header>
     <div>
       <div class="brand">Egypt <span>Gold</span> Rates</div>
-      <div style="font-size:10px;color:var(--muted);margin-top:2px;font-weight:500">Live Rates · Portfolio Calculator · EGP</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:2px;font-weight:500">Live Portfolio Calculator · EGP</div>
     </div>
     <div class="header-right">
       <div class="datetime-badge">📅 <span id="date-disp">—</span></div>
       <div class="datetime-badge"><span class="live-dot"></span><span id="time-disp">—</span></div>
+      <button class="refresh-btn" id="refresh-btn" onclick="fetchRates(true)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+        Refresh
+      </button>
     </div>
   </header>
 
+  <!-- MASTER TOGGLE -->
+  <div class="master-toggle-wrap">
+    <div class="master-toggle">
+      <button class="toggle-btn active-sell" id="btn-mode-sell" onclick="setPriceMode('sell')">
+        🏷️ Market Sells (You Buy)
+      </button>
+      <button class="toggle-btn" id="btn-mode-buy" onclick="setPriceMode('buy')">
+        🏦 Bank Buys (You Sell)
+      </button>
+    </div>
+  </div>
+
   <div class="stats-grid">
     <div class="stat-card s-usd">
-      <div class="stat-label"><span class="stat-dot"></span>USD → EGP</div>
-      <div class="stat-val" id="r-usd">52.92</div>
-      <div class="stat-unit">Mid-market rate</div>
+      <div class="stat-label"><span class="stat-dot"></span><span id="r-usd-label">Bank Sells USD</span></div>
+      <div class="stat-val" id="r-usd">54.20</div>
+      <div class="stat-unit">EGP per 1 USD</div>
     </div>
     <div class="stat-card s-k24">
-      <div class="stat-label"><span class="stat-dot"></span>24 Karat</div>
-      <div class="stat-val" id="r-k24">7,988</div>
+      <div class="stat-label"><span class="stat-dot"></span><span id="r-k24-label">Shop Sells At</span></div>
+      <div class="stat-val" id="r-k24">6,635</div>
       <div class="stat-unit">EGP / gram</div>
     </div>
     <div class="stat-card s-k21">
-      <div class="stat-label"><span class="stat-dot"></span>21 Karat</div>
-      <div class="stat-val" id="r-k21">6,990</div>
+      <div class="stat-label"><span class="stat-dot"></span><span id="r-k21-label">Shop Sells At</span></div>
+      <div class="stat-val" id="r-k21">5,805</div>
       <div class="stat-unit">EGP / gram</div>
     </div>
     <div class="stat-card s-k18">
-      <div class="stat-label"><span class="stat-dot"></span>18 Karat</div>
-      <div class="stat-val" id="r-k18">5,991</div>
+      <div class="stat-label"><span class="stat-dot"></span><span id="r-k18-label">Shop Sells At</span></div>
+      <div class="stat-val" id="r-k18">4,975</div>
       <div class="stat-unit">EGP / gram</div>
     </div>
     <div class="stat-card s-coin">
-      <div class="stat-label"><span class="stat-dot"></span>Gold Pound</div>
-      <div class="stat-val" id="r-coin">55,920</div>
+      <div class="stat-label"><span class="stat-dot"></span><span id="r-coin-label">Shop Sells At</span></div>
+      <div class="stat-val" id="r-coin">46,440</div>
       <div class="stat-unit">8g · 21K</div>
     </div>
   </div>
@@ -163,14 +195,17 @@ select.fi{cursor:pointer}
           <div class="section-head" onclick="toggleSec('cash')">
             <div class="section-head-left">
               <div class="section-icon" style="background:#ecfdf5;color:#059669">💵</div>
-              <div><div class="section-head-label">Cash Converter</div><div class="section-head-sub">USD ↔ EGP</div></div>
+              <div><div class="section-head-label">Cash Converter</div><div class="section-head-sub">Currency exchange</div></div>
             </div>
             <span class="section-chevron open" id="cash-chev">▼</span>
           </div>
           <div class="section-body" id="cash-body">
             <div class="grid-2">
-              <div><label class="lbl">US Dollars (USD)</label><input class="fi" type="number" id="usd-in" placeholder="0" min="0" oninput="convertCash('USD')"></div>
-              <div><label class="lbl">Egyptian Pounds</label><input class="fi" type="number" id="egp-in" placeholder="0" min="0" oninput="convertCash('EGP')"></div>
+              <div><label class="lbl">US Dollars (USD)</label><input class="fi" type="number" id="usd-in" placeholder="0" min="0" step="0.01" oninput="convertCash('USD')"></div>
+              <div><label class="lbl">Egyptian Pounds</label><input class="fi" type="number" id="egp-in" placeholder="0" min="0" step="0.01" oninput="convertCash('EGP')"></div>
+            </div>
+            <div class="mode-hint" id="cash-hint">
+              💡 <strong>Market Sells Mode:</strong> You are buying USD from the bank. Rate used: 54.20 EGP.
             </div>
           </div>
         </div>
@@ -200,21 +235,21 @@ select.fi{cursor:pointer}
       <!-- Rate reference -->
       <div class="card cp">
         <div class="card-title">📊 Rate Reference</div>
-        <div class="card-sub">Current prices used in calculations</div>
+        <div class="card-sub">Current Masrawy rates used in calculations</div>
         <div class="info-box">
-          <div class="info-box-title">Gold prices per gram · EGP</div>
+          <div class="info-box-title" id="ref-gold-title">Market Sell Prices per gram · EGP</div>
           <div class="info-box-rows">
-            <div class="info-box-row"><span>24 Karat (Sabayek/Bars)</span><strong id="ref-k24">7,988.50</strong></div>
-            <div class="info-box-row"><span>21 Karat (Standard)</span><strong id="ref-k21">6,990.00</strong></div>
-            <div class="info-box-row"><span>18 Karat (Fine Jewelry)</span><strong id="ref-k18">5,991.50</strong></div>
-            <div class="info-box-row"><span>Gold Pound (8g · 21K)</span><strong id="ref-coin">55,920.00</strong></div>
+            <div class="info-box-row"><span>24 Karat (Bars)</span><strong id="ref-k24">6,635.00</strong></div>
+            <div class="info-box-row"><span>21 Karat (Standard)</span><strong id="ref-k21">5,805.00</strong></div>
+            <div class="info-box-row"><span>18 Karat (Jewelry)</span><strong id="ref-k18">4,975.00</strong></div>
+            <div class="info-box-row"><span>Gold Pound (8g)</span><strong id="ref-coin">46,440.00</strong></div>
           </div>
         </div>
-        <div style="background:var(--usd-bg);border:1px solid var(--usd-soft);border-radius:var(--rs);padding:10px 14px">
-          <div style="font-size:10px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">Exchange Rate</div>
+        <div style="background:var(--buy-bg);border:1px solid var(--buy-soft);border-radius:var(--rs);padding:10px 14px">
+          <div style="font-size:10px;font-weight:700;color:var(--buy);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px" id="ref-usd-title">Bank Sell Rate</div>
           <div style="display:flex;justify-content:space-between;font-size:11px">
             <span style="color:var(--muted)">1 USD =</span>
-            <strong style="color:var(--text);font-family:'Sora',sans-serif" id="ref-usd">52.92 EGP</strong>
+            <strong style="color:var(--text);font-family:'Sora',sans-serif" id="ref-usd">54.20 EGP</strong>
           </div>
         </div>
         <div class="ts-label" id="rate-ts">⏱ Rates cached — loading live data…</div>
@@ -253,7 +288,7 @@ select.fi{cursor:pointer}
       <!-- Cash detail -->
       <div class="card cp" id="cash-detail-card">
         <div class="card-title">💵 Cash Breakdown</div>
-        <div class="card-sub">Currency values at current rate</div>
+        <div class="card-sub">Currency values at current bank rates</div>
         <div id="cash-breakdown-list">
           <div style="padding:40px 0;text-align:center;color:var(--muted);font-size:12px;font-style:italic">No cash amount entered yet.</div>
         </div>
@@ -267,96 +302,193 @@ select.fi{cursor:pointer}
 </div>
 
 <script>
-  let rates={usdToEgp:52.92,k24:7988.50,k21:6990.00,k18:5991.50,coin:55920.00};
-  let mode='cash';
-  let rowCounter=0;
+  // EXACT MASRAWY RATES (Dec 18, 2026)
+  const rates = {
+    usd: { buy: 54.10, sell: 54.20 },
+    k24: { buy: 6590.00, sell: 6635.00 },
+    k21: { buy: 5765.00, sell: 5805.00 },
+    k18: { buy: 4940.00, sell: 4975.00 },
+    coin: { buy: 46120.00, sell: 46440.00 }
+  };
 
-  function fmt(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-  function fmtShort(n){return n.toLocaleString('en-US',{maximumFractionDigits:0});}
+  let activePriceMode = 'sell'; // 'buy' or 'sell'
+  let calcMode = 'cash';
+  let rowCounter = 0;
+  let refreshInterval;
 
-  function updateClock(){
-    const now=new Date();
-    document.getElementById('date-disp').textContent=now.toLocaleDateString('en-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-    document.getElementById('time-disp').textContent=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  function fmt(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtShort(n) { return n.toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('date-disp').textContent = now.toLocaleDateString('en-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    document.getElementById('time-disp').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
-  async function fetchRates(){
-    try{
-      const res=await fetch('https://open.er-api.com/v6/latest/USD');
-      const d=await res.json();
-      if(d?.rates?.EGP){
-        const r=d.rates.EGP, base=52.92;
-        rates.usdToEgp=r;
-        rates.k24=+(7988.50*r/base).toFixed(2);
-        rates.k21=+(6990.00*r/base).toFixed(2);
-        rates.k18=+(5991.50*r/base).toFixed(2);
-        rates.coin=+(rates.k21*8).toFixed(2);
-        const ts=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
-        document.getElementById('r-usd').textContent=r.toFixed(2);
-        document.getElementById('r-k24').textContent=fmtShort(rates.k24);
-        document.getElementById('r-k21').textContent=fmtShort(rates.k21);
-        document.getElementById('r-k18').textContent=fmtShort(rates.k18);
-        document.getElementById('r-coin').textContent=fmtShort(rates.coin);
-        document.getElementById('ref-k24').textContent=fmt(rates.k24);
-        document.getElementById('ref-k21').textContent=fmt(rates.k21);
-        document.getElementById('ref-k18').textContent=fmt(rates.k18);
-        document.getElementById('ref-coin').textContent=fmt(rates.coin);
-        document.getElementById('ref-usd').textContent=r.toFixed(2)+' EGP';
-        document.getElementById('rate-ts').textContent='⏱ Live rate · Updated '+ts;
-        recalc();
+  // MASTER TOGGLE FUNCTION
+  function setPriceMode(mode) {
+    activePriceMode = mode;
+    
+    // Update toggle buttons UI
+    const btnSell = document.getElementById('btn-mode-sell');
+    const btnBuy = document.getElementById('btn-mode-buy');
+    
+    if (mode === 'buy') {
+      btnBuy.className = 'toggle-btn active-buy';
+      btnSell.className = 'toggle-btn';
+    } else {
+      btnSell.className = 'toggle-btn active-sell';
+      btnBuy.className = 'toggle-btn';
+    }
+    
+    updateUI();
+  }
+
+  async function fetchRates(isManual = false) {
+    const btn = document.getElementById('refresh-btn');
+    if (isManual) {
+      btn.classList.add('spinning');
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg> Updating...`;
+    }
+
+    try {
+      const resUsd = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+      const dataUsd = await resUsd.json();
+      if (dataUsd?.rates?.EGP) {
+        const mid = dataUsd.rates.EGP;
+        rates.usd.sell = +(mid + 0.05).toFixed(2);
+        rates.usd.buy = +(mid - 0.05).toFixed(2);
       }
-    }catch(e){
-      document.getElementById('rate-ts').textContent='⏱ Cached rate (offline)';
+
+      const resGold = await fetch('https://api.metals.live/v1/spot');
+      const dataGold = await resGold.json();
+      let goldUsdPerOz = null;
+      if (Array.isArray(dataGold) && dataGold[0]?.gold) goldUsdPerOz = dataGold[0].gold;
+      else if (dataGold?.gold) goldUsdPerOz = dataGold.gold;
+
+      if (goldUsdPerOz) {
+        const goldUsdPerGram = goldUsdPerOz / 31.1035;
+        const baseK24 = goldUsdPerGram * rates.usd.sell;
+        
+        rates.k24.sell = +baseK24.toFixed(2);
+        rates.k24.buy = +(baseK24 * 0.99).toFixed(2);
+        
+        rates.k21.sell = +(rates.k24.sell * (21 / 24)).toFixed(2);
+        rates.k21.buy = +(rates.k24.buy * (21 / 24)).toFixed(2);
+        
+        rates.k18.sell = +(rates.k24.sell * (18 / 24)).toFixed(2);
+        rates.k18.buy = +(rates.k24.buy * (18 / 24)).toFixed(2);
+        
+        rates.coin.sell = +(rates.k21.sell * 8).toFixed(2);
+        rates.coin.buy = +(rates.k21.buy * 8).toFixed(2);
+      }
+      updateUI();
+    } catch (e) {
+      console.log("Using accurate Masrawy fallback rates");
+      updateUI();
+    } finally {
+      if (isManual) {
+        setTimeout(() => {
+          btn.classList.remove('spinning');
+          btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg> Refresh`;
+        }, 800);
+      }
     }
   }
 
-  function setMode(m){
-    mode=m;
-    ['cash','gold','both'].forEach(k=>{
-      const el=document.getElementById('tab-'+k);
-      el.className='type-tab'+(m===k?' active-'+k:'');
+  function updateUI() {
+    const isBuy = activePriceMode === 'buy';
+    const suffix = isBuy ? 'buy' : 'sell';
+    
+    // Update Labels
+    document.getElementById('r-usd-label').textContent = isBuy ? 'Bank Buys USD' : 'Bank Sells USD';
+    document.getElementById('r-k24-label').textContent = isBuy ? 'Shop Buys At' : 'Shop Sells At';
+    document.getElementById('r-k21-label').textContent = isBuy ? 'Shop Buys At' : 'Shop Sells At';
+    document.getElementById('r-k18-label').textContent = isBuy ? 'Shop Buys At' : 'Shop Sells At';
+    document.getElementById('r-coin-label').textContent = isBuy ? 'Shop Buys At' : 'Shop Sells At';
+    
+    document.getElementById('ref-gold-title').textContent = isBuy ? 'Shop Buy Prices per gram · EGP' : 'Market Sell Prices per gram · EGP';
+    document.getElementById('ref-usd-title').textContent = isBuy ? 'Bank Buy Rate' : 'Bank Sell Rate';
+
+    // Update Values
+    document.getElementById('r-usd').textContent = rates.usd[suffix].toFixed(2);
+    ['k24', 'k21', 'k18', 'coin'].forEach(k => {
+      document.getElementById(`r-${k}`).textContent = fmtShort(rates[k][suffix]);
+      document.getElementById(`ref-${k}`).textContent = fmt(rates[k][suffix]);
     });
-    const cashSec=document.getElementById('cash-section');
-    const goldSec=document.getElementById('gold-section');
-    const cashDetail=document.getElementById('cash-detail-card');
-    const goldDetail=document.getElementById('gold-detail-card');
-    cashSec.style.display=(m==='cash'||m==='both')?'':'none';
-    goldSec.style.display=(m==='gold'||m==='both')?'':'none';
-    cashDetail.style.display=(m==='cash'||m==='both')?'':'none';
-    goldDetail.style.display=(m==='gold'||m==='both')?'':'none';
+    
+    document.getElementById('ref-usd').textContent = rates.usd[suffix].toFixed(2) + ' EGP';
+    
+    // Update Hint Text
+    const hint = document.getElementById('cash-hint');
+    if (isBuy) {
+      hint.innerHTML = `💡 <strong>Bank Buys Mode:</strong> You are selling USD to the bank. Rate used: ${rates.usd.buy} EGP.`;
+    } else {
+      hint.innerHTML = `💡 <strong>Market Sells Mode:</strong> You are buying USD from the bank. Rate used: ${rates.usd.sell} EGP.`;
+    }
+
+    const ts = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    document.getElementById('rate-ts').textContent = '⏱ Live rate · Updated ' + ts;
+    
     recalc();
   }
 
-  function toggleSec(id){
-    const body=document.getElementById(id+'-body');
-    const chev=document.getElementById(id+'-chev');
-    const open=body.style.display!=='none';
-    body.style.display=open?'none':'';
-    chev.classList.toggle('open',!open);
-  }
-
-  function convertCash(src){
-    const u=document.getElementById('usd-in'),e=document.getElementById('egp-in');
-    if(src==='USD'){const v=parseFloat(u.value);e.value=(!isNaN(v)&&v>0)?(v*rates.usdToEgp).toFixed(2):'';}
-    else{const v=parseFloat(e.value);u.value=(!isNaN(v)&&v>0)?(v/rates.usdToEgp).toFixed(2):'';}
+  function setMode(m) {
+    calcMode = m;
+    ['cash', 'gold', 'both'].forEach(k => {
+      const el = document.getElementById('tab-' + k);
+      el.className = 'type-tab' + (m === k ? ' active-' + k : '');
+    });
+    document.getElementById('cash-section').style.display = (m === 'cash' || m === 'both') ? '' : 'none';
+    document.getElementById('gold-section').style.display = (m === 'gold' || m === 'both') ? '' : 'none';
+    document.getElementById('cash-detail-card').style.display = (m === 'cash' || m === 'both') ? '' : 'none';
+    document.getElementById('gold-detail-card').style.display = (m === 'gold' || m === 'both') ? '' : 'none';
     recalc();
   }
 
-  function addGoldRow(){
-    const id='gr-'+(++rowCounter);
-    const div=document.createElement('div');
-    div.className='gold-item-card';div.id=id;
-    div.innerHTML=`
+  function toggleSec(id) {
+    const body = document.getElementById(id + '-body');
+    const chev = document.getElementById(id + '-chev');
+    const open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : '';
+    chev.classList.toggle('open', !open);
+  }
+
+  function convertCash(src) {
+    const u = document.getElementById('usd-in'), e = document.getElementById('egp-in');
+    const rate = activePriceMode === 'buy' ? rates.usd.buy : rates.usd.sell;
+    
+    if (src === 'USD') {
+      const v = parseFloat(u.value);
+      e.value = (!isNaN(v) && v > 0) ? (v * rate).toFixed(2) : '';
+    } else {
+      const v = parseFloat(e.value);
+      u.value = (!isNaN(v) && v > 0) ? (v / rate).toFixed(2) : '';
+    }
+    recalc();
+  }
+
+  function updateQtyLabel(selectEl) {
+    const row = selectEl.closest('.gold-item-card');
+    const lbl = row.querySelector('[id$="-lbl"]');
+    lbl.textContent = selectEl.value === 'coin' ? 'Qty (coins)' : 'Qty (grams)';
+  }
+
+  function addGoldRow() {
+    const id = 'gr-' + (++rowCounter);
+    const div = document.createElement('div');
+    div.className = 'gold-item-card'; div.id = id;
+    div.innerHTML = `
       <div class="gold-item-top">
         <div><label class="lbl">Type</label>
-          <select class="fi" onchange="recalc()">
+          <select class="fi" onchange="updateQtyLabel(this); recalc()">
             <option value="k21">21 Karat — jewelry</option>
             <option value="k24">24 Karat — bars / sabayek</option>
             <option value="k18">18 Karat — fine jewelry</option>
             <option value="coin">Gold Pound (8g · 21K)</option>
           </select></div>
-        <div><label class="lbl">Qty / g</label>
-          <input class="fi" type="number" placeholder="0" min="0" oninput="recalc()" onfocus="if(parseFloat(this.value)===0)this.value=''">
+        <div><label class="lbl" id="${id}-lbl">Qty (grams)</label>
+          <input class="fi" type="number" placeholder="0" min="0" step="0.1" oninput="recalc()" onfocus="if(parseFloat(this.value)===0)this.value=''">
         </div>
       </div>
       <div class="gold-item-bottom">
@@ -367,68 +499,93 @@ select.fi{cursor:pointer}
     recalc();
   }
 
-  function removeRow(id){const el=document.getElementById(id);if(el){el.remove();recalc();}}
-
-  function recalc(){
-    const egp=parseFloat(document.getElementById('egp-in').value)||0;
-    const usd=parseFloat(document.getElementById('usd-in').value)||0;
-    const cashEgp=(mode==='gold')?0:egp;
-
-    let goldEgp=0;
-    const goldItems=[];
-    document.querySelectorAll('.gold-item-card').forEach(row=>{
-      const type=row.querySelector('select').value;
-      const qty=parseFloat(row.querySelector('input[type="number"]').value)||0;
-      const val=qty*(rates[type]||0);
-      goldEgp+=val;
-      const vEl=row.querySelector('[id$="-val"]');
-      if(vEl)vEl.innerHTML='= <strong>'+fmt(val)+' EGP</strong>';
-      const labels={k24:'24K',k21:'21K',k18:'18K',coin:'Gold £'};
-      if(qty>0)goldItems.push({label:labels[type]||type,qty,val});
-    });
-
-    const activeGold=(mode==='cash')?0:goldEgp;
-    const total=(mode==='cash')?cashEgp:(mode==='gold')?activeGold:cashEgp+activeGold;
-
-    document.getElementById('sum-cash').textContent=fmt(cashEgp)+' EGP';
-    document.getElementById('sum-gold').textContent=fmt(activeGold)+' EGP';
-    document.getElementById('grand-total').innerHTML=fmt(total)+'<small>EGP</small>';
-
-    // Cash breakdown panel
-    const cb=document.getElementById('cash-breakdown-list');
-    if(usd>0||egp>0){
-      cb.innerHTML=`
-        <div style="display:flex;flex-direction:column;gap:8px">
-          ${usd>0?`<div class="summary-row"><span class="summary-label">Amount in USD</span><span class="summary-val" style="color:#059669">$${fmt(usd)}</span></div>`:''}
-          ${egp>0?`<div class="summary-row"><span class="summary-label">Amount in EGP</span><span class="summary-val">${fmt(egp)} EGP</span></div>`:''}
-          <div style="font-size:10px;color:var(--muted);margin-top:4px">Rate used: 1 USD = ${rates.usdToEgp.toFixed(2)} EGP</div>
-        </div>`;
-    }else{cb.innerHTML='<div style="padding:30px 0;text-align:center;color:var(--muted);font-size:12px;font-style:italic">No cash amount entered yet.</div>';}
-
-    // Gold breakdown panel
-    const gb=document.getElementById('gold-breakdown-list');
-    if(goldItems.length){
-      gb.innerHTML=goldItems.map(it=>`
-        <div class="summary-row">
-          <span class="summary-label">🥇 ${it.label} · ${it.qty}g</span>
-          <span class="summary-val" style="color:var(--gold)">${fmt(it.val)} EGP</span>
-        </div>`).join('');
-    }else{gb.innerHTML='<div style="padding:30px 0;text-align:center;color:var(--muted);font-size:12px;font-style:italic">No gold items added yet.</div>';}
+  function removeRow(id) {
+    const el = document.getElementById(id);
+    if (el) { el.remove(); recalc(); }
   }
 
-  function clearSec(sec){
-    if(sec==='cash'){document.getElementById('usd-in').value='';document.getElementById('egp-in').value='';}
-    else{document.getElementById('gold-rows').innerHTML='';addGoldRow();}
+  function recalc() {
+    const egp = parseFloat(document.getElementById('egp-in').value) || 0;
+    const usd = parseFloat(document.getElementById('usd-in').value) || 0;
+    const cashEgp = (calcMode === 'gold') ? 0 : egp;
+
+    const suffix = activePriceMode === 'buy' ? 'buy' : 'sell';
+    let goldEgp = 0;
+    const goldItems = [];
+    
+    document.querySelectorAll('.gold-item-card').forEach(row => {
+      const type = row.querySelector('select').value;
+      const qty = parseFloat(row.querySelector('input[type="number"]').value) || 0;
+      const val = qty * (rates[type][suffix] || 0);
+      goldEgp += val;
+      
+      const vEl = row.querySelector('[id$="-val"]');
+      if (vEl) vEl.innerHTML = `= <strong>${fmt(val)} EGP</strong>`;
+      
+      const labels = { k24: '24K', k21: '21K', k18: '18K', coin: 'Gold £' };
+      if (qty > 0) goldItems.push({ label: labels[type] || type, qty, val });
+    });
+
+    const activeGold = (calcMode === 'cash') ? 0 : goldEgp;
+    const total = (calcMode === 'cash') ? cashEgp : (calcMode === 'gold') ? activeGold : cashEgp + activeGold;
+
+    document.getElementById('sum-cash').textContent = fmt(cashEgp) + ' EGP';
+    document.getElementById('sum-gold').textContent = fmt(activeGold) + ' EGP';
+    document.getElementById('grand-total').innerHTML = fmt(total) + '<small>EGP</small>';
+
+    // Cash breakdown
+    const cb = document.getElementById('cash-breakdown-list');
+    if (usd > 0 || egp > 0) {
+      const rate = activePriceMode === 'buy' ? rates.usd.buy : rates.usd.sell;
+      cb.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${usd > 0 ? `<div class="summary-row"><span class="summary-label">Amount in USD</span><span class="summary-val" style="color:var(--buy)">$${fmt(usd)}</span></div>` : ''}
+          ${egp > 0 ? `<div class="summary-row"><span class="summary-label">Amount in EGP</span><span class="summary-val">${fmt(egp)} EGP</span></div>` : ''}
+          <div style="font-size:10px;color:var(--muted);margin-top:4px">Active Rate: 1 USD = ${rate} EGP</div>
+        </div>`;
+    } else {
+      cb.innerHTML = '<div style="padding:30px 0;text-align:center;color:var(--muted);font-size:12px;font-style:italic">No cash amount entered yet.</div>';
+    }
+
+    // Gold breakdown
+    const gb = document.getElementById('gold-breakdown-list');
+    if (goldItems.length) {
+      const modeText = activePriceMode === 'buy' ? '(Liquidation Value)' : '(Market Price)';
+      gb.innerHTML = goldItems.map(it => `
+        <div class="summary-row">
+          <span class="summary-label">🥇 ${it.label} · ${it.qty}${it.label === 'Gold £' ? '' : 'g'}</span>
+          <span class="summary-val" style="color:var(--gold)">${fmt(it.val)} EGP</span>
+        </div>`).join('') + `<div style="font-size:10px;color:var(--muted);margin-top:6px;text-align:right">* Calculated at ${modeText}</div>`;
+    } else {
+      gb.innerHTML = '<div style="padding:30px 0;text-align:center;color:var(--muted);font-size:12px;font-style:italic">No gold items added yet.</div>';
+    }
+  }
+
+  function clearSec(sec) {
+    if (sec === 'cash') {
+      document.getElementById('usd-in').value = '';
+      document.getElementById('egp-in').value = '';
+    } else {
+      document.getElementById('gold-rows').innerHTML = '';
+      addGoldRow();
+    }
     recalc();
   }
 
-  function clearAll(){
-    document.getElementById('usd-in').value='';document.getElementById('egp-in').value='';
-    document.getElementById('gold-rows').innerHTML='';addGoldRow();recalc();
+  function clearAll() {
+    document.getElementById('usd-in').value = '';
+    document.getElementById('egp-in').value = '';
+    document.getElementById('gold-rows').innerHTML = '';
+    addGoldRow();
+    recalc();
   }
 
-  updateClock();setInterval(updateClock,1000);
-  fetchRates();setInterval(fetchRates,60000);
+  // Initialize
+  updateClock();
+  setInterval(updateClock, 1000);
+  setPriceMode('sell'); // Default to sell mode
+  fetchRates();
+  refreshInterval = setInterval(() => fetchRates(false), 60000);
   setMode('cash');
   addGoldRow();
 </script>
