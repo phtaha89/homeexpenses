@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Taha Vault</title>
-  
+
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -20,6 +20,10 @@
   <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0/dist/umd/supabase.min.js"></script>
+
   <style>
     :root {
       --bg: #eef2f7;
@@ -35,6 +39,7 @@
       --purple-soft: #f0ebfa;
       --gold: #d4a843;
       --gold-soft: #fdf6e3;
+      --coral: #ef6c4d;
       --text: #1c2333;
       --text-muted: #7b87a0;
       --danger: #e05252;
@@ -55,9 +60,7 @@
       color: var(--text);
     }
 
-    /* ═══════════════════════════
-        PULL-TO-REFRESH INDICATOR
-    ═══════════════════════════ */
+    /* PULL-TO-REFRESH INDICATOR */
     #ptr-indicator {
       position: fixed;
       top: 0; left: 0; right: 0;
@@ -81,9 +84,7 @@
     #ptr-indicator.releasing #ptr-spinner { animation: spin 0.6s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ═══════════════════════════
-        UPDATE TOAST
-    ═══════════════════════════ */
+    /* UPDATE TOAST */
     #update-toast {
       position: fixed;
       bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
@@ -107,9 +108,7 @@
       cursor: pointer;
     }
 
-    /* ═══════════════════════════
-        INTRO SPLASH
-    ═══════════════════════════ */
+    /* INTRO SPLASH */
     #intro {
       position: fixed; inset: 0;
       background: linear-gradient(135deg, #111827 0%, #1e3a6e 60%, #0f4a8a 100%);
@@ -176,9 +175,7 @@
       to   { opacity:1; transform:translateY(0); }
     }
 
-    /* ═══════════════════════════
-        LOGIN
-    ═══════════════════════════ */
+    /* LOGIN */
     #login-screen {
       position: fixed; inset: 0;
       background: var(--bg);
@@ -257,10 +254,25 @@
       font-size:15px; font-weight:600; cursor:pointer;
       box-shadow:0 4px 16px rgba(79,126,248,.35);
     }
+    .btn-login:disabled { opacity:.7; cursor:wait; }
 
-    /* ═══════════════════════════
-        APP SHELL & TOP BAR
-    ═══════════════════════════ */
+    .or-divider {
+      display:none; align-items:center; gap:12px;
+      margin:18px 0; color:var(--text-muted); font-size:12px;
+    }
+    .or-divider::before, .or-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .btn-bio {
+      display:none; align-items:center; justify-content:center; gap:8px;
+      width:100%; padding:13px;
+      background:var(--surface); color:var(--accent);
+      border:1.5px solid var(--accent); border-radius:12px;
+      font-size:14.5px; font-weight:600; cursor:pointer;
+    }
+    .btn-bio:active { background:var(--accent-soft); }
+    .btn-bio:disabled { opacity:.7; cursor:wait; }
+    .bio-on .or-divider, .bio-on .btn-bio { display:flex; }
+
+    /* APP SHELL & TOP BAR */
     #app { display:none; height:100vh; position:relative; overflow:hidden; flex-direction: column; }
     #app.visible { display:flex; }
 
@@ -315,10 +327,44 @@
     .top-user-indicator {
       width: 28px; height: 28px;
       background: var(--accent-soft); color: var(--accent);
+      border: none; cursor: pointer; font-family: inherit;
       border-radius: 8px; font-size: 10px; font-weight: 700;
       display: flex; align-items: center; justify-content: center;
       flex-shrink: 0;
+      transition: transform .15s, box-shadow .2s;
     }
+    .top-user-indicator:active { transform: scale(.93); }
+    .top-user-indicator.open { box-shadow: 0 0 0 3px rgba(79,126,248,.22); }
+
+    #user-menu {
+      position: fixed;
+      top: calc(var(--nav-height) + 6px); right: 12px;
+      width: 260px; max-width: calc(100vw - 24px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      padding: 8px;
+      z-index: 550;
+      opacity: 0; pointer-events: none;
+      transform: translateY(-6px) scale(.98);
+      transform-origin: top right;
+      transition: opacity .18s, transform .18s;
+    }
+    #user-menu.open { opacity: 1; pointer-events: all; transform: none; }
+    .um-head { display:flex; align-items:center; gap:10px; padding: 8px 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+    .um-item {
+      display:flex; align-items:center; gap:10px;
+      width:100%; padding:11px 12px; border:none; background:none;
+      border-radius:10px; font-size:13.5px; font-weight:500;
+      color:var(--text); cursor:pointer; text-align:left; font-family:inherit;
+    }
+    .um-item:hover { background: var(--surface2); }
+    .um-item:disabled { opacity:.6; cursor:wait; }
+    .um-item.um-danger { color: var(--danger); }
+    .um-item.um-danger:hover { background:#fdf0f0; }
+    .um-msg { display:none; font-size:12px; color:var(--text-muted); padding:2px 12px 8px; line-height:1.4; }
+    .um-msg.show { display:block; }
 
     #nav-overlay {
       position:fixed; inset:0;
@@ -393,7 +439,8 @@
       border-radius:50%; display:flex; align-items:center; justify-content:center;
       color:#fff; font-size:13px; font-weight:700; flex-shrink:0;
     }
-    .user-info strong { display:block; font-size:13px; font-weight:600; }
+    .user-info { min-width:0; }
+    .user-info strong { display:block; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .user-info small  { font-size:11px; color:var(--text-muted); }
 
     .btn-logout {
@@ -406,9 +453,7 @@
     }
     .btn-logout:hover { border-color:var(--danger); color:var(--danger); background:#fdf0f0; }
 
-    /* ═══════════════════════════
-        PAGES & MODULES
-    ═══════════════════════════ */
+    /* PAGES & MODULES */
     main {
       flex: 1;
       overflow: hidden;
@@ -433,9 +478,9 @@
       -webkit-overflow-scrolling: touch;
     }
 
-    .dashboard-container { 
-      padding: 32px 24px 20px; 
-      max-width: 1000px; 
+    .dashboard-container {
+      padding: 32px 24px 20px;
+      max-width: 1000px;
       margin: 0 auto;
       min-height: 100%;
       display: flex;
@@ -448,10 +493,10 @@
       border-radius:20px; font-size:12px; font-weight:600;
       color:var(--accent); margin-bottom:14px;
     }
-    
-    .cards-grid { 
-      display:grid; 
-      grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); 
+
+    .cards-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
       gap:20px;
       flex: 1;
     }
@@ -468,6 +513,7 @@
     .app-card.car::after    { background:var(--teal); }
     .app-card.notes::after  { background:var(--purple); }
     .app-card.rates::after  { background:var(--gold); }
+    .app-card.school::after { background:var(--coral); }
 
     .app-footer {
       margin-top: 60px;
@@ -490,7 +536,7 @@
 
     @keyframes fadeIn { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
     @keyframes shake  { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 60%{transform:translateX(8px)} }
-    
+
     @media (max-width: 600px) {
       .dashboard-container { padding: 24px 20px 20px; }
       :root { --nav-height: 42px; }
@@ -538,7 +584,7 @@
 
   <!-- LOGIN -->
   <div id="login-screen">
-    <div class="login-card">
+    <div class="login-card" id="login-card">
       <div class="login-brand">
         <div class="login-logo-box">
           <svg width="26" height="26" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -556,14 +602,16 @@
       </div>
       <div class="login-heading">Welcome back 👋</div>
       <p class="login-sub">Sign in to access your dashboard</p>
-      <div class="field"><label>Username</label><input type="text" id="inp-user" value="Taha Moh" autocomplete="username"></div>
+      <div class="field"><label>Email</label><input type="email" id="inp-user" placeholder="you@example.com" autocomplete="username"></div>
       <div class="field"><label>Password</label><input type="password" id="inp-pass" placeholder="••••••••" autocomplete="current-password"></div>
       <div class="remember-row">
         <input type="checkbox" id="chk-remember" checked>
         <label for="chk-remember">Stay signed in</label>
       </div>
-      <div class="login-error" id="login-error">⚠️ Incorrect username or password.</div>
-      <button class="btn-login" onclick="doLogin()">Sign In →</button>
+      <div class="login-error" id="login-error">⚠️ Incorrect email or password.</div>
+      <button class="btn-login" id="btn-login" onclick="doLogin()">Sign In →</button>
+      <div class="or-divider"><span>or</span></div>
+      <button class="btn-bio" id="btn-bio" onclick="doBiometricLogin()">🔐 Sign in with Face ID / Fingerprint</button>
     </div>
   </div>
 
@@ -575,8 +623,18 @@
       </button>
       <div class="top-page-icon" id="active-icon">🏠</div>
       <div class="top-page-title" id="active-title">Home</div>
-      <div class="top-user-indicator">TM</div>
+      <button class="top-user-indicator" id="top-initials" onclick="toggleUserMenu(event)" aria-label="Account menu">TM</button>
     </header>
+
+    <div id="user-menu" onclick="event.stopPropagation()">
+      <div class="um-head">
+        <div class="user-avatar" id="um-avatar">TM</div>
+        <div class="user-info"><strong id="um-email">Taha Moh</strong><small>Administrator</small></div>
+      </div>
+      <button class="um-item" id="btn-passkey" onclick="registerBiometric()">🔐 Enable biometric login</button>
+      <div class="um-msg" id="um-msg"></div>
+      <button class="um-item um-danger" onclick="doLogout()">⏻ Sign Out</button>
+    </div>
 
     <div id="nav-overlay" onclick="closeNav()"></div>
 
@@ -604,14 +662,15 @@
         <button class="nav-link active" data-page="home"    onclick="showPage('home')">🏠 Home</button>
         <button class="nav-link"        data-page="finance" onclick="showPage('finance')">💰 Finance Manager</button>
         <button class="nav-link"        data-page="auto"    onclick="showPage('auto')">🚗 AutoTrack</button>
-        <button class="nav-link"        data-page="rates"   onclick="showPage('rates')">💵 Dollar & Gold Rates</button>
+        <button class="nav-link"        data-page="school"  onclick="showPage('school')">🎒 School Budget</button>
         <button class="nav-link"        data-page="notes"   onclick="showPage('notes')">📝 Notes</button>
+        <button class="nav-link"        data-page="rates"   onclick="showPage('rates')">💵 Dollar & Gold Rates</button>
       </div>
 
       <div class="sidebar-footer">
         <div class="sidebar-user">
-          <div class="user-avatar">TM</div>
-          <div class="user-info"><strong>Taha Moh</strong><small>Administrator</small></div>
+          <div class="user-avatar" id="user-avatar">TM</div>
+          <div class="user-info"><strong id="user-email">Taha Moh</strong><small>Administrator</small></div>
         </div>
         <button class="btn-logout" onclick="doLogout()">⏻ &nbsp;Sign Out</button>
       </div>
@@ -637,15 +696,20 @@
               <h3>AutoTrack</h3>
               <p style="color:var(--text-muted);font-size:13px">Log fuel and monitor maintenance costs for your vehicle.</p>
             </div>
-            <div class="app-card rates" onclick="showPage('rates')">
-              <div style="font-size:28px">💵</div>
-              <h3>Dollar & Gold Rates</h3>
-              <p style="color:var(--text-muted);font-size:13px">Track live exchange rates and gold prices in real time.</p>
+            <div class="app-card school" onclick="showPage('school')">
+              <div style="font-size:28px">🎒</div>
+              <h3>School Budget</h3>
+              <p style="color:var(--text-muted);font-size:13px">Track tuition, books, uniforms and supplies for the school year.</p>
             </div>
             <div class="app-card notes" onclick="showPage('notes')">
               <div style="font-size:28px">📝</div>
               <h3>Notes</h3>
               <p style="color:var(--text-muted);font-size:13px">Capture ideas, reminders and quick thoughts in one place.</p>
+            </div>
+            <div class="app-card rates" onclick="showPage('rates')">
+              <div style="font-size:28px">💵</div>
+              <h3>Dollar & Gold Rates</h3>
+              <p style="color:var(--text-muted);font-size:13px">Track live exchange rates and gold prices in real time.</p>
             </div>
           </div>
           <footer class="app-footer">
@@ -667,6 +731,11 @@
       <!-- RATES -->
       <section id="page-rates" class="page-section">
         <iframe src="Rates.html" class="module-container" title="Dollar & Gold Rates"></iframe>
+      </section>
+
+      <!-- SCHOOL -->
+      <section id="page-school" class="page-section">
+        <iframe src="School.html" class="module-container" title="School Budget"></iframe>
       </section>
 
       <!-- NOTES -->
@@ -749,11 +818,31 @@
     }, { passive: true });
 
     /* ─────────────────────────────────────────
-        AUTH & APP BOOT
+        SUPABASE AUTH & APP BOOT
     ───────────────────────────────────────── */
-    const CREDS    = { user: 'Taha Moh', pass: 'Titoz89' };
-    const AUTH_KEY = 'taha_vault_auth';
-    const PAGE_KEY = 'taha_vault_page';
+    const SUPABASE_URL      = 'https://zitouedzklygvejqosul.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InppdG91ZWR6a2x5Z3ZlanFvc3VsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MjgxNTEyOTYsImV4cCI6MjA0MzcyNzI5Nn0.F5b4V3xCLewxixPKQbK35kIc2i5z5u4bGc9s7AmqPDA';
+
+    const PAGE_KEY     = 'taha_vault_page';
+    const REMEMBER_KEY = 'taha_vault_remember';
+
+    // "Stay signed in" -> session kept in localStorage, otherwise sessionStorage
+    const authStorage = {
+      getItem:    k => localStorage.getItem(k) ?? sessionStorage.getItem(k),
+      setItem:    (k, v) => (localStorage.getItem(REMEMBER_KEY) === '0' ? sessionStorage : localStorage).setItem(k, v),
+      removeItem: k => { localStorage.removeItem(k); sessionStorage.removeItem(k); }
+    };
+
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, experimental: { passkey: true } }
+    });
+
+    // Show the biometric button only where WebAuthn exists (needs HTTPS)
+    if (window.PublicKeyCredential && window.isSecureContext) {
+      document.getElementById('login-card').classList.add('bio-on');
+    } else {
+      document.getElementById('btn-passkey').style.display = 'none';
+    }
 
     /* Particles for intro */
     const intro = document.getElementById('intro');
@@ -767,60 +856,175 @@
       }
     }
 
-    window.addEventListener('load', () => {
-      const isAuth = localStorage.getItem(AUTH_KEY) || sessionStorage.getItem(AUTH_KEY);
+    window.addEventListener('load', async () => {
+      let session = null;
+      try {
+        const res = await sb.auth.getSession();
+        session = res.data.session;
+      } catch (e) {}
 
       setTimeout(() => {
         if (intro) intro.classList.add('fade-out');
         setTimeout(() => {
           if (intro) intro.style.display = 'none';
-          if (isAuth) {
-            startApp();
+          if (session) {
+            startApp(session.user);
           } else {
             document.getElementById('login-screen').classList.add('active');
-            document.getElementById('inp-pass').addEventListener('keydown', e => {
-              if (e.key === 'Enter') doLogin();
-            });
-            document.getElementById('inp-user').addEventListener('keydown', e => {
-              if (e.key === 'Enter') doLogin();
-            });
+            ['inp-user', 'inp-pass'].forEach(id =>
+              document.getElementById(id).addEventListener('keydown', e => {
+                if (e.key === 'Enter') doLogin();
+              })
+            );
           }
         }, 800);
       }, 3200);
     });
 
-    function startApp() {
+    // If the session ends (signed out elsewhere / refresh failed), go back to login
+    sb.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT' && document.getElementById('app').classList.contains('visible')) {
+        window.location.reload();
+      }
+    });
+
+    function startApp(user) {
+      if (user && user.email) {
+        document.getElementById('user-email').textContent = user.email;
+        document.getElementById('um-email').textContent   = user.email;
+        const initials = user.email.slice(0, 2).toUpperCase();
+        document.getElementById('user-avatar').textContent = initials;
+        document.getElementById('um-avatar').textContent   = initials;
+        document.getElementById('top-initials').textContent = initials;
+      }
       document.getElementById('app').classList.add('visible');
       const lastPage = localStorage.getItem(PAGE_KEY) || 'home';
       showPage(lastPage, true);
     }
 
-    function doLogin() {
-      const u = document.getElementById('inp-user').value.trim();
-      const p = document.getElementById('inp-pass').value;
-      if (u === CREDS.user && p === CREDS.pass) {
-        const remember = document.getElementById('chk-remember').checked;
-        if (remember) {
-          localStorage.setItem(AUTH_KEY, '1');
-        } else {
-          sessionStorage.setItem(AUTH_KEY, '1');
-        }
-        document.getElementById('login-screen').classList.add('hide');
-        setTimeout(() => {
-          document.getElementById('login-screen').classList.remove('active');
-          startApp();
-        }, 500);
-      } else {
-        document.getElementById('login-error').classList.add('show');
-        const card = document.querySelector('.login-card');
+    async function doLogin() {
+      const email    = document.getElementById('inp-user').value.trim();
+      const password = document.getElementById('inp-pass').value;
+      const errBox   = document.getElementById('login-error');
+      const btn      = document.getElementById('btn-login');
+      const card     = document.querySelector('.login-card');
+
+      if (!email || !password) {
+        errBox.textContent = '⚠️ Enter your email and password.';
+        errBox.classList.add('show');
+        return;
+      }
+
+      // must be set BEFORE signing in so the session is stored in the right place
+      localStorage.setItem(REMEMBER_KEY, document.getElementById('chk-remember').checked ? '1' : '0');
+
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
+      errBox.classList.remove('show');
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+      btn.disabled = false;
+      btn.textContent = 'Sign In →';
+
+      if (error) {
+        errBox.textContent = '⚠️ ' + (error.message === 'Invalid login credentials'
+          ? 'Incorrect email or password.' : error.message);
+        errBox.classList.add('show');
         card.style.animation = 'shake 0.35s ease';
         setTimeout(() => { card.style.animation = ''; }, 350);
+        return;
+      }
+
+      document.getElementById('login-screen').classList.add('hide');
+      setTimeout(() => {
+        document.getElementById('login-screen').classList.remove('active');
+        startApp(data.user);
+      }, 500);
+    }
+
+    async function doBiometricLogin() {
+      const errBox = document.getElementById('login-error');
+      const btn    = document.getElementById('btn-bio');
+      const card   = document.getElementById('login-card');
+
+      if (typeof sb.auth.signInWithPasskey !== 'function') {
+        errBox.textContent = '⚠️ Biometric sign-in is not available in this version.';
+        errBox.classList.add('show');
+        return;
+      }
+
+      // biometric sign-in always keeps the session on this device
+      localStorage.setItem(REMEMBER_KEY, '1');
+      btn.disabled = true;
+      errBox.classList.remove('show');
+
+      const { data, error } = await sb.auth.signInWithPasskey();
+      btn.disabled = false;
+
+      if (error) {
+        const cancelled = /cancel|abort|not allowed|timed out/i.test(error.message || '');
+        errBox.textContent = '⚠️ ' + (cancelled
+          ? 'Biometric sign-in was cancelled.'
+          : (error.message || 'Biometric sign-in failed.') + ' If this is your first time, sign in with your password and enable biometric login from the TA menu.');
+        errBox.classList.add('show');
+        card.style.animation = 'shake 0.35s ease';
+        setTimeout(() => { card.style.animation = ''; }, 350);
+        return;
+      }
+
+      document.getElementById('login-screen').classList.add('hide');
+      setTimeout(() => {
+        document.getElementById('login-screen').classList.remove('active');
+        startApp(data.user);
+      }, 500);
+    }
+
+    async function registerBiometric() {
+      const btn = document.getElementById('btn-passkey');
+      const msg = document.getElementById('um-msg');
+      msg.classList.add('show');
+
+      if (typeof sb.auth.registerPasskey !== 'function') {
+        msg.textContent = '⚠️ Passkeys are not available in this version.';
+        return;
+      }
+
+      btn.disabled = true;
+      msg.textContent = 'Follow the prompt on your device…';
+      const { error } = await sb.auth.registerPasskey();
+      btn.disabled = false;
+
+      if (error) {
+        msg.textContent = error.code === 'webauthn_credential_exists'
+          ? '✅ This device is already registered.'
+          : '⚠️ ' + (error.message || 'Could not enable biometric login.');
+      } else {
+        msg.textContent = '✅ Biometric login enabled. Next time use "Sign in with Face ID / Fingerprint".';
       }
     }
 
-    function doLogout() {
-      localStorage.removeItem(AUTH_KEY);
-      sessionStorage.removeItem(AUTH_KEY);
+    function toggleUserMenu(e) {
+      if (e) e.stopPropagation();
+      const open = document.getElementById('user-menu').classList.toggle('open');
+      document.getElementById('top-initials').classList.toggle('open', open);
+      if (open) closeNav();
+      else document.getElementById('um-msg').classList.remove('show');
+    }
+
+    function closeUserMenu() {
+      document.getElementById('user-menu').classList.remove('open');
+      document.getElementById('top-initials').classList.remove('open');
+    }
+
+    document.addEventListener('click', closeUserMenu);
+    window.addEventListener('blur', () => {
+      // only when focus moved into a module iframe (not for the biometric prompt)
+      setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') closeUserMenu(); }, 0);
+    });
+
+    async function doLogout() {
+      await sb.auth.signOut();
       localStorage.removeItem(PAGE_KEY);
       window.location.reload();
     }
@@ -830,32 +1034,35 @@
       finance: 'Finance Manager',
       auto:    'AutoTrack',
       rates:   'Dollar & Gold Rates',
+      school:  'School Budget',
       notes:   'Notes'
     };
 
     const PAGE_ICONS = {
-  home:    '🏠',
-  finance: '💰',
-  auto:    '🚗',
-  rates:   '💵',
-  notes:   '📝'
-};
+      home:    '🏠',
+      finance: '💰',
+      auto:    '🚗',
+      rates:   '💵',
+      school:  '🎒',
+      notes:   '📝'
+    };
 
-function showPage(pageId, isInit) {
-  document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
-  const target = document.getElementById('page-' + pageId);
-  if (target) target.classList.add('active');
+    function showPage(pageId, isInit) {
+      document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('page-' + pageId);
+      if (target) target.classList.add('active');
 
-  document.querySelectorAll('.nav-link').forEach(l => {
-    l.classList.toggle('active', l.getAttribute('data-page') === pageId);
-  });
+      document.querySelectorAll('.nav-link').forEach(l => {
+        l.classList.toggle('active', l.getAttribute('data-page') === pageId);
+      });
 
-  document.getElementById('active-title').textContent = PAGE_TITLES[pageId] || 'Taha Vault';
-  document.getElementById('active-icon').textContent  = PAGE_ICONS[pageId] || '🏠';
-  localStorage.setItem(PAGE_KEY, pageId);
+      document.getElementById('active-title').textContent = PAGE_TITLES[pageId] || 'Taha Vault';
+      document.getElementById('active-icon').textContent  = PAGE_ICONS[pageId] || '🏠';
+      localStorage.setItem(PAGE_KEY, pageId);
 
-  if (!isInit) closeNav();
-}
+      closeUserMenu();
+      if (!isInit) closeNav();
+    }
 
     function toggleNav() {
       const s = document.getElementById('sidebar');
