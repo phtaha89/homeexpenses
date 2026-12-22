@@ -187,6 +187,9 @@ body,button,input,select,textarea,h1,h3,nav::before,.av i{font-family:'Outfit','
 .nh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.nh h3{margin:0}.nh em{font-style:normal;background:var(--p);color:#fff;border-radius:99px;padding:1px 9px;font-size:12px}.nh button{border:0;background:var(--bg);width:32px;height:32px;border-radius:50%;cursor:pointer}
 .nc{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:18px;padding:10px;margin-top:8px}.nc i{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;font-style:normal;font-size:18px;background:#1e4e9c22}.nc.red i{background:#dc262622}.nc.amber i{background:#d9770622}.nc div{flex:1;min-width:0}.nc small{display:block;color:var(--mut);font-size:12px}.nc button{border:0;background:var(--p);color:#fff;border-radius:99px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
 .ne{text-align:center;padding:26px 10px;font-size:13px;color:var(--mut)}.ne b{display:block;font-size:16px;color:var(--ink)}.ne{line-height:1.6}
+.seg button.on{background:#14366f!important;color:#fff!important}.seg{overflow-x:auto}
+.yr{display:block;margin:12px 0}.yr select{display:block;width:100%;margin-top:4px;padding:12px 14px;border-radius:16px;border:0;background-color:#14366f;color:#fff;font-weight:700;font-size:16px;cursor:pointer;color-scheme:dark}
+.kh{grid-template-columns:1fr auto!important;align-items:center}.kh b{grid-column:auto!important}
 </style></head><body>
 <header><div><h1 id="ht">School Budget</h1><small id="hs"></small></div><button id="bell" onclick="togNp()">🔔</button><button id="gear" onclick="go('set')" aria-label="Settings">⚙️</button></header>
 <main id="v"></main><div id="np" hidden></div>
@@ -317,7 +320,8 @@ function render(){
 
 function filters(){return`<div class="chips"><button class="chip ${S.kid=='all'?'on':''}" onclick="S.kid='all';save();render()">All kids</button>${S.kids.map(k=>`<button class="chip ${S.kid==k.id?'on':''}" onclick="S.kid='${k.id}';save();render()">${kidLabel(k)}</button>`).join('')}</div>
 <div style="margin:10px 0;max-width:240px"><select onchange="S.yr=this.value;save();render()"><option value="cur" ${S.yr=='cur'?'selected':''}>This year (${ayLabel(CUR)})</option><option value="all" ${S.yr=='all'?'selected':''}>All years</option>${yrs().filter(y=>y!=CUR).map(y=>`<option value="${y}" ${S.yr==y?'selected':''}>${ayLabel(y)}</option>`).join('')}</select></div>`}
-const yrs=()=>[...new Set(S.tx.map(t=>yOf(t)).concat(CUR,NEXT))].sort((a,b)=>b-a);
+const yl=y=>y==CUR?'This year ('+ayLabel(y)+')':ayLabel(y);
+const yrs=()=>{const ids=S.kid=='all'?S.kids.map(k=>k.id):[S.kid],lo=Math.min(CUR,...ids.map(startOf));return[...new Set([...S.tx.map(t=>yOf(t)),...Array.from({length:CUR-lo+1},(_,i)=>lo+i),NEXT])].sort((a,b)=>b-a)};
 
 function dueCard(L){
  const P=L.filter(t=>t.status=='planned').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -404,7 +408,7 @@ function expModal(id){
  <div><label>Category</label><select id="ec" onchange="catHint()">${modalCats.map(c=>`<option value="${c.id}" ${t&&t.cat==c.id?'selected':''}>${c.i} ${esc(c.n)}</option>`).join('')}</select></div></div><small id="ch" style="color:var(--mut)"></small>
  <label>Description</label><input id="ed" value="${esc(t?t.desc:'')}" placeholder="e.g. First term fees">
  <div class="g2"><div ${G?'hidden':''}><label>Installment / due date</label><input type="date" id="edt" value="${t?t.date:today()}"></div><div><label>Payment type</label><select id="ep"><option value="true" ${!t||t.planned?'selected':''}>Planned</option><option value="false" ${t&&!t.planned?'selected':''}>Not planned</option></select></div></div>
- <label>School year</label><select id="ey" onchange="fillCats()">${[...new Set([...range(minStart(),CUR),NEXT,yr0])].sort().map(y=>`<option value="${y}" ${y==yr0?'selected':''}>${ayLabel(y)}</option>`).join('')}</select>
+ <label>School year</label><select id="ey" onchange="fillCats()">${[...new Set([...range(minStart(),CUR),NEXT,yr0])].sort().map(y=>`<option value="${y}" ${y==yr0?'selected':''}>${yl(y)}</option>`).join('')}</select>
  <label>${G?'Plan total (EGP)':'Total amount (EGP)'}</label><input type="number" id="ea" inputmode="decimal" value="${G?IR.filter(x=>x.s!='canceled').reduce((s,x)=>s+x.a,0):t?t.amount:''}" oninput="rem()">
  ${G?`
   <div class="irow" style="margin-top:12px;color:var(--mut);font-size:11px;font-weight:700"><span>Due date</span><span>Amount</span><span>Status</span><span>Paid date</span></div>
@@ -820,12 +824,13 @@ let yearKeys=()=>[CUR-2,CUR-1,'cur','next'].map(String);
 function catUI(){
  if(!S.kids.length)return'Add a child first.';const {k,yk,yr}=ctx(),list=catsForYr(yr,k);
  return`<div class="chips">${S.kids.map(x=>`<button class="chip ${x.id==k?'on':''}" onclick="S.catKid='${x.id}';render()">${esc(x.n)}</button>`).join('')}</div>
- <div class="seg">${yearKeys().map(y=>`<button class="${y==yk?'on':''}" onclick="S.catYr='${y}';render()">${ayLabel(y=='cur'?CUR:y=='next'?NEXT:+y)}</button>`).join('')}</div>
+ <label class="yr">School year<select onchange="S.catYr=this.value;render()">${yearKeys().map(y=>`<option value="${y}" ${y==yk?'selected':''}>${yl(y=='cur'?CUR:y=='next'?NEXT:+y)}</option>`).join('')}</select></label>
  <div class="total"><small>Total planned</small><b>${money(list.reduce((s,c)=>s+(+c.b||0),0))}</b></div>
  <div class="list">${list.map((c,i)=>`<div class="li"><button class="open" onclick="catSheet('${c.id}')"><span class="em">${esc(c.i)}</span><span class="nm">${esc(c.n)}</span><b>${money(+c.b||0)}</b></button><span class="mv"><button ${i?'':'disabled'} onclick="moveCat('${c.id}',-1)" aria-label="Move up">▲</button><button ${i<list.length-1?'':'disabled'} onclick="moveCat('${c.id}',1)" aria-label="Move down">▼</button></span></div>`).join('')}</div>
  <button class="btn saveord" ${S.draft?.key==k+'|'+yk?'':'disabled'} onclick="saveOrder()">${S.draft?.key==k+'|'+yk?'Save order':'Order saved ✓'}</button>
  <div class="row" style="margin-top:12px"><input id="newcat" placeholder="New category" style="flex:1;min-width:0"><button class="btn" onclick="addKidCat()">Add</button></div>
- ${yk=='cur'?'<button class="btn g" style="width:100%;margin-top:8px" onclick="copyNext()">Copy to next year</button>':''}`;
+ ${yk=='cur'?'<button class="btn g" style="width:100%;margin-top:8px" onclick="copyNext()">Copy to next year</button>':''}
+ ${yr<CUR&&unpaid(k,yr).length?'<button class="btn g" style="width:100%;margin-top:8px" onclick="recordPaid()">✓ Mark this year as paid</button>':''}`;
 }
 function catSheet(id){const {k,yk,yr}=ctx(),c=catsForYr(yr,k).find(x=>x.id==id);if(!c)return;
  modal(`<div class="sh"><input id="si" value="${esc(c.i)}" maxlength="4" aria-label="Icon"><input id="sn" value="${esc(c.n)}" aria-label="Name"></div>
@@ -852,7 +857,7 @@ function mHome(){
   return`<button class="tile" style="--h:${b&&p>b?'var(--bad)':HUE[i%6]}" onclick="S.tab='cats';if(S.kid!='all')S.catKid=S.kid;go('set')"><span class="em">${esc(c.i)}</span><em>${q}%</em><span class="nm">${esc(c.n)}</span><b>${short(p)}<small> / ${short(b)}</small></b><u><i style="width:${q}%"></i></u></button>`}).join('');
  const rec=[...L].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5).map(t=>`<button class="li" onclick="expModal('${t.id}')"><span class="em">${esc(cat(t.cat).i)}</span><span class="nm">${esc(t.desc||cat(t.cat).n)}<small>${esc(kid(t.kid).n)} · ${t.date}</small></span><b>${short(t.amount)}<small class="s-${t.status}">${t.status}</small></b></button>`).join('');
  return`<div class="avs">${av('all','★','Everyone',0)}${S.kids.map((k,i)=>av(k.id,k.n.trim()[0]||'?',k.n.split(' ')[0],i+1)).join('')}</div>
- <div class="hero2"><select aria-label="School year" onchange="S.yr=this.value;save();render()"><option value="cur" ${S.yr=='cur'?'selected':''}>${ayLabel(CUR)}</option><option value="all" ${S.yr=='all'?'selected':''}>All years</option>${yrs().filter(y=>y!=CUR).map(y=>`<option value="${y}" ${S.yr==String(y)?'selected':''}>${ayLabel(y)}</option>`).join('')}</select>
+ <div class="hero2"><select aria-label="School year" onchange="S.yr=this.value;save();render()"><option value="cur" ${S.yr=='cur'?'selected':''}>${yl(CUR)}</option><option value="all" ${S.yr=='all'?'selected':''}>All years</option>${yrs().filter(y=>y!=CUR).map(y=>`<option value="${y}" ${S.yr==String(y)?'selected':''}>${ayLabel(y)}</option>`).join('')}</select>
  <div class="hr"><div><small>Still to pay</small><b>${money(due)}</b></div><div class="ring" style="--p:${pc}"><span>${pc}%<small>paid</small></span></div></div>
  <div class="hs"><span><small>Paid</small>${money(paid)}</span><span><small>Budget</small>${money(bt)}</span></div></div>
  ${next}
@@ -864,24 +869,14 @@ phone.addEventListener('change',()=>render());
 /* ---------- school years per child + old data entry ---------- */
 const startOf=k=>(S.start||{})[k]||CUR-2;
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
-yearKeys=()=>[...range(startOf(S.catKid),CUR-1).map(String),'cur','next'];
+yearKeys=()=>['next','cur',...range(startOf(S.catKid),CUR-1).reverse().map(String)];
 const minStart=()=>Math.min(CUR-4,...S.kids.map(k=>startOf(k.id)));
 function setStart(k,y){(S.start??={})[k]=+y;commit('School start year saved')}
-function histPanel(){return S.kids.length?`<div class="card"><h3>School history</h3><p class="hint">Choose when each child started school, then enter what you paid in each year.</p>${S.kids.map(k=>`<div class="kh"><b>${esc(k.n)}</b><label>Started in<select onchange="setStart('${k.id}',this.value)">${range(CUR-15,CUR).reverse().map(y=>`<option value="${y}" ${y==startOf(k.id)?'selected':''}>${ayLabel(y)}</option>`).join('')}</select></label><button class="btn" onclick="oldData('${k.id}',${startOf(k.id)})">Enter old data</button></div>`).join('')}</div>`:''}
+function histPanel(){return S.kids.length?`<div class="card"><h3>School history</h3><p class="hint">Choose when each child started school. Manage each year’s categories and amounts in Budgets.</p>${S.kids.map(k=>`<div class="kh"><b>${esc(k.n)}</b><label>Started in<select onchange="setStart('${k.id}',this.value)">${range(CUR-15,CUR).reverse().map(y=>`<option value="${y}" ${y==startOf(k.id)?'selected':''}>${yl(y)}</option>`).join('')}</select></label></div>`).join('')}</div>`:''}
 const paidIn=(k,y,c)=>sum(S.tx.filter(t=>t.kid==k&&t.cat==c&&yOf(t)==y&&t.status=='paid'));
-function oldData(k,y){
- if(startOf(k)>=CUR)return toast('This child started this year. Use ＋ to add payments.');
- y=Math.min(y,CUR-1);
- const used=c=>sum(S.tx.filter(t=>t.kid==k&&t.cat==c&&yOf(t)==y&&t.status!='canceled'));
- modal(`<h3>${esc(kid(k).n)}: paid amounts</h3><label>School year</label><select style="width:100%" onchange="oldData('${k}',+this.value)">${range(startOf(k),CUR-1).map(x=>`<option value="${x}" ${x==y?'selected':''}>${ayLabel(x)}</option>`).join('')}</select>
- ${catsForYr(y,k).map(c=>`<div class="od"><span>${esc(c.i)} ${esc(c.n)}<small>${+c.b?'Budget '+money(c.b):''}${used(c.id)?' · already recorded '+money(used(c.id)):''}</small></span><input type="number" min="0" inputmode="decimal" data-c="${c.id}" placeholder="0" value="${Math.max(0,(+c.b||0)-used(c.id))||''}"></div>`).join('')}
- <p class="hint">Amounts from Budgets are filled in. Change or clear any you did not pay, then save.</p><button class="btn big" style="width:100%" onclick="saveOld('${k}',${y})">Save ${ayLabel(y)}</button>`)}
-function saveOld(k,y){
- const E=[...document.querySelectorAll('.od input')].map(i=>[i.dataset.c,+i.value]).filter(e=>e[1]>0);if(!E.length)return toast('Enter at least one amount');
- ask(`Add <b>${money(E.reduce((s,e)=>s+e[1],0))}</b> as paid for ${esc(kid(k).n)} in ${ayLabel(y)}?`,async()=>{
-  const d=y<CUR?y+'-09-01':today(),yk=ykOf(y);
-  E.forEach(([c,a])=>{const total=paidIn(k,y,c)+a,e=ent(k,yk,c);e.b=Math.max(+e.b||0,total);S.tx.push({id:uid(),kid:k,cat:c,desc:'',date:d,amount:a,status:'paid',paidDate:d,planned:true,ay:y,mode:'one',grp:null,cnt:1})});
-  await commit(ayLabel(y)+' saved');if(y<CUR-1)oldData(k,y+1)})}
+const unpaid=(k,y)=>catsForYr(y,k).map(c=>[c.id,(+c.b||0)-sum(S.tx.filter(t=>t.kid==k&&t.cat==c.id&&yOf(t)==y&&t.status!='canceled'))]).filter(e=>e[1]>0);
+function recordPaid(){const {k,yr}=ctx(),E=unpaid(k,yr),d=yr+'-09-01';
+ ask(`Record <b>${money(E.reduce((s,e)=>s+e[1],0))}</b> as paid for ${esc(kid(k).n)} in ${ayLabel(yr)}? It will then show in History.`,()=>{E.forEach(([c,a])=>S.tx.push({id:uid(),kid:k,cat:c,desc:'',date:d,amount:a,status:'paid',paidDate:d,planned:true,ay:yr,mode:'one',grp:null,cnt:1}));commit(ayLabel(yr)+' added to History')})}
 const _sett=sett;sett=()=>_sett()+(S.tab=='kids'?histPanel():'');
 
 /* ---------- notifications ---------- */
