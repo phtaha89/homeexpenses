@@ -1185,16 +1185,17 @@
   const $ = id => document.getElementById(id);
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const ON = 'tv_notify', SENT = 'tv_notify_sent';
-  let items = [];
+  let items = [], moreOpen = false;
 
   // Each source runs inside its module's iframe, so it reuses that module's own rules.
   const SOURCES = {
     finance: ['💰', `(() => {
       const out = [], m = curMonth(), day = cairoNow().getDate(), spent = {}; let total = 0;
-      billRows().filter(b => billState(b) === 'pending').forEach(b => out.push({
-        id: 'bill|' + b.id + '|' + m, title: (b.name || b.cat) + ' bill',
-        text: fN(b.amt) + ' EGP, due on day ' + b.day,
-        level: b.day < day ? 'bad' : b.day - day <= 3 ? 'warn' : 'info' }));
+      const iso = (mo, d) => mo + '-' + String(Math.min(d, new Date(+mo.slice(0, 4), +mo.slice(5), 0).getDate())).padStart(2, '0');
+      const nd = cairoNow(); nd.setDate(1); nd.setMonth(nd.getMonth() + 1);
+      const nm = nd.getFullYear() + '-' + String(nd.getMonth() + 1).padStart(2, '0');
+      const bill = (b, mo) => out.push({ id: 'bill|' + b.id + '|' + mo, title: (b.name || b.cat) + ' bill', due: iso(mo, b.day), text: fN(b.amt) + ' EGP' });
+      billRows().forEach(b => { const st = billState(b); if (st === 'pending') bill(b, m); if (st !== 'finished' && st !== 'paused') bill(b, nm); });
       txs().filter(r => r.type === 'outcome' && r.date && r.date.startsWith(m)).forEach(r => {
         spent[r.category] = (spent[r.category] || 0) + +r.amount; total += +r.amount; });
       const check = (name, s, b) => { if (b && s >= b * .95) out.push({
@@ -1205,16 +1206,20 @@
       return out; })()`],
     auto: ['🚗', `[...services.filter(s => s.next_date || s.next_km), ...reminders].flatMap(s => {
       const c = cars.find(c => c.id === s.car_id); if (!c) return [];
-      const st = status(s, c); if (st[0] === 'ok') return [];
-      return [{ id: 'auto|' + s.id + '|' + st[0], title: s.type + ': ' + st[1], level: st[0],
-        text: [c.name, s.next_date && fmtD(s.next_date), s.next_km && fmt(s.next_km) + ' km'].filter(Boolean).join(', ') }]; })`],
-    school: ['🎒', `!ready ? [] : notes().map(x => x.t === 'due' ? {
-        id: 'due|' + x.tx.id + (x.tx.date < today() ? '|late' : ''), title: kid(x.tx.kid).n + ': ' + (x.tx.desc || cat(x.tx.cat).n),
-        text: money(x.tx.amount) + ', due ' + x.tx.date, level: x.tx.date < today() ? 'bad' : 'warn' }
-      : x.t === 'over' ? { id: 'over|' + x.k.id + '|' + x.c.id, title: x.k.n + ': ' + x.c.n + ' over budget',
+      if (!s.next_date) return []; const st = status(s, c);
+      return [{ id: 'auto|' + s.id, title: s.type, level: 'info', due: s.next_date,
+        text: c.name }]; })`],
+    school: ['🎒', `!ready ? [] : (() => { const d = S.set.days; S.set.days = 30; try { return notes(); } finally { S.set.days = d; } })().filter(x => x.t !== 'bday').map(x => x.t === 'due' ? {
+        id: 'due|' + x.tx.id, due: x.tx.date, title: kid(x.tx.kid).n + ': ' + (x.tx.desc || cat(x.tx.cat).n),
+        text: money(x.tx.amount) }
+      : x.t === 'over' ? { id: 'over|' + x.k.id + '|' + x.c.id + '|' + CUR, title: x.k.n + ': ' + x.c.n + ' over budget',
         text: money(x.p) + ' of ' + money(x.b), level: 'bad' }
-      : { id: 'bday|' + x.k.id + '|' + new Date().getFullYear(), title: x.k.n + ' birthday',
-        text: x.dd ? 'In ' + x.dd + ' days' : 'Today', level: 'info' })`]
+      : null).filter(Boolean).concat(S.kids.filter(k => k.d).flatMap(k => {
+        const b = new Date(k.d), t = new Date(today() + 'T00:00');
+        return [-1, 0, 1].map(o => new Date(t.getFullYear() + o, b.getMonth(), b.getDate()))
+          .filter(d => { const n = Math.round((d - t) / 864e5); return n >= -1 && n <= 30; })
+          .map(d => ({ id: 'bday|' + k.id, title: k.n + ' birthday', due: fmtD(d), text: 'Turns ' + (d.getFullYear() - b.getFullYear()), level: 'info' }));
+      }))`]
   };
 
   document.head.append(el('style', { textContent: `
@@ -1224,6 +1229,7 @@
     #bell-panel{position:fixed;top:calc(var(--nav-height) + 6px);right:12px;width:420px;max-width:calc(100vw - 24px);max-height:72vh;overflow:auto;z-index:550;background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow-lg);padding:14px}
     .nh{display:flex;justify-content:space-between;align-items:center}.nh em{font-style:normal;background:var(--accent);color:#fff;border-radius:99px;padding:1px 9px;font-size:12px}.nh button{border:0;background:var(--bg);width:32px;height:32px;border-radius:50%;cursor:pointer}
     .nc{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:18px;padding:10px;margin-top:8px;font-size:13px;cursor:pointer}.nc i{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;font-style:normal;font-size:18px;background:#1e4e9c22}.nc.bad i{background:#dc262622}.nc.warn i{background:#d9770622}.nc div{flex:1;min-width:0}.nc small{display:block;color:var(--text-muted);font-size:12px}.nc button{border:0;background:var(--accent);color:#fff;border-radius:99px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
+    .md{display:flex;align-items:center;gap:8px;font-size:12px}.md input{width:56px;padding:8px;border:1px solid var(--border);border-radius:10px;text-align:center}summary{cursor:pointer;margin-top:12px;font-size:13px;font-weight:600;color:var(--text-muted)}
     .ne{text-align:center;padding:26px 10px;font-size:13px;color:var(--text-muted)}
     .sr{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 input{min-width:0}
     .sw{width:48px;height:28px;border-radius:14px;background:var(--border);border:0;position:relative;cursor:pointer;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.sw.on{background:var(--teal)}.sw.on::after{left:23px}` }));
@@ -1239,7 +1245,10 @@
   window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') panel.hidden = true; }, 0));
 
   const KEY = 'tv_notify_set';
-  const set = { pause: false, time: '09:00', days: 3, qf: '22:00', qt: '07:00', ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const set = { pause: false, time: '09:00', qf: '22:00', qt: '07:00', budget: true, ...saved };
+  const MODS = { finance: ['💰 Finance bills', 1], auto: ['🚗 Car schedule', 3], school: ['🎒 School payments', 4] };
+  set.m = Object.fromEntries(Object.entries(MODS).map(([k, v]) => [k, { on: true, days: v[1], ...saved.m?.[k] }]));
   const card = el('div', { className: 'settings-card' });
   document.querySelector('#page-settings .settings-wrap').prepend(card);
   const enabled = () => localStorage.getItem(ON) === '1' && window.Notification?.permission === 'granted';
@@ -1249,10 +1258,16 @@
     card.innerHTML = `<h3>🔔 Alerts</h3>
       <div class="sr"><b>Push notifications</b><button class="sw ${enabled() ? 'on' : ''}" id="sw-push" aria-label="Push notifications"></button></div>
       <div class="sr"><b>Pause notifications</b><button class="sw ${set.pause ? 'on' : ''}" id="sw-pause" aria-label="Pause notifications"></button></div>
-      <div class="g2">${field('time', 'Daily reminder time')}${field('days', 'Days before a bill', 'number')}</div>
+      ${field('time', 'Send reminders at')}
+      <p class="hint">Each item alerts once, this many days before its date.</p>
+      ${Object.entries(MODS).map(([k, v]) => `<div class="sr"><b>${v[0]}</b><span class="md"><input type="number" min="0" max="30" data-m="${k}" value="${set.m[k].days}" aria-label="Days before"> days<button class="sw ${set.m[k].on ? 'on' : ''}" data-t="${k}" aria-label="${v[0]}"></button></span></div>`).join('')}
+      <div class="sr"><b>⚠️ Over-budget alerts</b><button class="sw ${set.budget ? 'on' : ''}" id="sw-budget" aria-label="Over-budget alerts"></button></div>
       <p class="hint">🌙 Quiet hours (no push notifications)</p><div class="g2">${field('qf', 'From')}${field('qt', 'To')}</div>
       <p class="hint">Reminders arrive while the app is open or in the background.</p><div class="set-msg" id="notify-msg"></div>`;
     $('sw-push').onclick = togglePush;
+    $('sw-budget').onclick = () => { set.budget = !set.budget; saveSet(); drawSettings(); };
+    card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { set.m[b.dataset.t].on = !set.m[b.dataset.t].on; saveSet(); drawSettings(); });
+    card.querySelectorAll('[data-m]').forEach(i => i.onchange = () => { set.m[i.dataset.m].days = Math.max(0, +i.value || 0); saveSet(); });
     $('sw-pause').onclick = () => { set.pause = !set.pause; saveSet(); drawSettings(); };
     card.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { set[i.dataset.k] = i.type === 'number' ? +i.value : i.value; saveSet(); });
   }
@@ -1273,18 +1288,26 @@
     refresh();
   }
 
+  const sentKey = n => n.key + (n.id.startsWith('bday|') && n.left <= 0 ? '|day' : '');
+
   async function push() {
     const hm = new Date().toTimeString().slice(0, 5);
     const quiet = set.qf > set.qt ? (hm >= set.qf || hm < set.qt) : (hm >= set.qf && hm < set.qt);
     if (!enabled() || set.pause || quiet || hm < set.time) return;
     const reg = await navigator.serviceWorker.ready;
     const sent = JSON.parse(localStorage.getItem(SENT) || '{}');
-    for (const n of items.filter(n => n.level !== 'info' && !sent[n.id])) {
-      await reg.showNotification(n.icon + ' ' + n.title, { body: n.text, tag: n.id, icon: 'icon-192.png', data: n.page });
-      sent[n.id] = 1;
+    for (const page of Object.keys(MODS)) {
+      const list = items.filter(n => n.page === page && n.now && !sent[sentKey(n)] &&
+        (n.id.startsWith('budget|') || n.id.startsWith('over|') ? set.budget : set.m[page].on));
+      if (!list.length) continue;
+      await reg.showNotification(list.length === 1 ? list[0].icon + ' ' + list[0].title : MODS[page][0] + ': ' + list.length + ' reminders',
+        { body: list.map(n => (list.length > 1 ? n.title + ', ' : '') + n.text).join('\n'), tag: 'tv-' + page, renotify: true, icon: 'icon-192.png', data: page });
+      list.forEach(n => sent[sentKey(n)] = 1);
     }
     localStorage.setItem(SENT, JSON.stringify(sent));
   }
+
+  const doneList = () => JSON.parse(localStorage.getItem('tv_done') || '[]');
 
   function itemCard(n) {
     const box = el('div', { className: 'nc ' + n.level, onclick: () => { panel.hidden = true; showPage(n.page); } },
@@ -1293,6 +1316,11 @@
       e.stopPropagation();
       const w = document.querySelector('#page-school iframe').contentWindow;
       w.eval(`setSt(${JSON.stringify(n.id.split('|')[1])},'paid');$('#np').hidden=true`);
+      refresh();
+    } }));
+    if (/^(bday|over|budget)\|/.test(n.id)) box.append(n.done ? el('span', { textContent: '✓ Done' }) : el('button', { textContent: 'Done', onclick: e => {
+      e.stopPropagation();
+      localStorage.setItem('tv_done', JSON.stringify([...doneList(), n.key].slice(-300)));
       refresh();
     } }));
     return box;
@@ -1304,15 +1332,27 @@
     for (const [page, [icon, code]] of Object.entries(SOURCES)) {
       const f = document.querySelector('#page-' + page + ' iframe');
       if (f.getAttribute('src') !== f.dataset.src) { f.src = f.dataset.src; continue; }   // load in background
-      try { next.push(...f.contentWindow.eval(code.replace('<= 3', '<= ' + Number(set.days))).map(n => ({ ...n, page, icon }))); }
+      try { next.push(...f.contentWindow.eval(code).map(n => ({ ...n, page, icon }))); }
       catch (e) { console.debug('notifications not ready:', page, e.message); }
     }
-    const rank = { bad: 0, warn: 1, info: 2 };
-    items = next.sort((a, b) => rank[a.level] - rank[b.level]);
-    badge.textContent = items.length; badge.hidden = !items.length;
-    const head = el('div', { className: 'nh' }, el('h3', {}, 'Notifications ', el('em', { textContent: items.length })),
+    const t = new Date(), today = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+    items = next.map(n => {
+      const left = n.due ? Math.round((Date.parse(n.due) - today) / 864e5) : null;
+      const before = set.m[n.page].days;
+      const key = n.id + '|' + (n.due || ''), done = doneList().includes(key);
+      const now = left === null ? n.level !== 'ok' && !n.id.startsWith('bday|') : left <= before;
+      const when = left === null ? '' : left < 0 ? -left + ' days overdue' : left === 0 ? 'Due today' : 'Due in ' + left + (left === 1 ? ' day' : ' days');
+      const bday = n.id.startsWith('bday|');
+      const label = bday ? (left < 0 ? 'Was yesterday' : left === 0 ? 'Today' : 'In ' + left + (left === 1 ? ' day' : ' days')) : when;
+      return { ...n, left, done, now: now && !done, key, text: [n.text, label, n.due].filter(Boolean).join(' · '),
+        level: done ? 'info' : left !== null && left < 0 && !bday ? 'bad' : n.level === 'bad' ? 'bad' : now ? 'warn' : 'info' };
+    }).filter(n => n.now || n.done || (n.left !== null && n.left <= 30)).sort((a, b) => b.now - a.now || (a.left ?? 0) - (b.left ?? 0));
+    const act = items.filter(n => n.now), later = items.filter(n => !n.now && !n.done), finished = items.filter(n => n.done);
+    badge.textContent = act.length; badge.hidden = !act.length;
+    const head = el('div', { className: 'nh' }, el('h3', {}, 'Notifications ', el('em', { textContent: act.length })),
       el('button', { textContent: '✕', ariaLabel: 'Close', onclick: () => panel.hidden = true }));
-    panel.replaceChildren(head, ...(items.length ? items.map(itemCard) : [el('div', { className: 'ne', textContent: '🎉 All caught up. Nothing needs your attention.' })]));
+    const more = el('details', { open: moreOpen, ontoggle: () => moreOpen = more.open }, el('summary', { textContent: 'Coming up (' + later.length + ')' }), ...later.map(itemCard));
+    panel.replaceChildren(head, ...(act.length ? act.map(itemCard) : [el('div', { className: 'ne', textContent: '🎉 Nothing needs action now.' })]), ...finished.map(itemCard), ...(later.length ? [more] : []));
     push().catch(console.warn);
   }
   drawSettings();
