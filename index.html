@@ -1221,9 +1221,12 @@
     .page-section{display:block;visibility:hidden}.page-section.active{visibility:visible}
     #bell{position:relative;width:32px;height:32px;border:0;background:var(--surface2);border-radius:9px;cursor:pointer}
     #bell b{position:absolute;top:-4px;right:-4px;min-width:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font:700 10px/16px Inter,sans-serif}
-    #bell-panel{position:fixed;top:calc(var(--nav-height) + 6px);right:12px;width:340px;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto;z-index:550;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);padding:8px}
-    .bn{display:flex;gap:10px;width:100%;text-align:left;border:0;border-left:3px solid var(--accent);background:none;padding:10px;font:13px Inter,sans-serif;color:var(--text);cursor:pointer}
-    .bn:hover{background:var(--surface2)}.bn.bad{border-color:var(--danger)}.bn.warn{border-color:var(--gold)}.bn small{display:block;color:var(--text-muted)}` }));
+    #bell-panel{position:fixed;top:calc(var(--nav-height) + 6px);right:12px;width:420px;max-width:calc(100vw - 24px);max-height:72vh;overflow:auto;z-index:550;background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow-lg);padding:14px}
+    .nh{display:flex;justify-content:space-between;align-items:center}.nh em{font-style:normal;background:var(--accent);color:#fff;border-radius:99px;padding:1px 9px;font-size:12px}.nh button{border:0;background:var(--bg);width:32px;height:32px;border-radius:50%;cursor:pointer}
+    .nc{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:18px;padding:10px;margin-top:8px;font-size:13px;cursor:pointer}.nc i{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;font-style:normal;font-size:18px;background:#1e4e9c22}.nc.bad i{background:#dc262622}.nc.warn i{background:#d9770622}.nc div{flex:1;min-width:0}.nc small{display:block;color:var(--text-muted);font-size:12px}.nc button{border:0;background:var(--accent);color:#fff;border-radius:99px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
+    .ne{text-align:center;padding:26px 10px;font-size:13px;color:var(--text-muted)}
+    .sr{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 input{min-width:0}
+    .sw{width:48px;height:28px;border-radius:14px;background:var(--border);border:0;position:relative;cursor:pointer;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.sw.on{background:var(--teal)}.sw.on::after{left:23px}` }));
 
   const badge = el('b', { hidden: true });
   const bell = el('button', { id: 'bell', ariaLabel: 'Notifications' }, '🔔', badge);
@@ -1235,26 +1238,45 @@
   document.addEventListener('click', () => panel.hidden = true);
   window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') panel.hidden = true; }, 0));
 
+  const KEY = 'tv_notify_set';
+  const set = { pause: false, time: '09:00', days: 3, qf: '22:00', qt: '07:00', ...JSON.parse(localStorage.getItem(KEY) || '{}') };
   const card = el('div', { className: 'settings-card' });
-  card.innerHTML = '<h3>🔔 Device notifications</h3><p class="hint">Alerts for bills, budgets, car service and school payments on this device, while Taha Vault is open or in the background. On iPhone, first add the app to your Home Screen.</p><button class="btn-primary" id="btn-notify"></button><div class="set-msg" id="notify-msg"></div>';
   document.querySelector('#page-settings .settings-wrap').prepend(card);
   const enabled = () => localStorage.getItem(ON) === '1' && window.Notification?.permission === 'granted';
-  const label = () => $('btn-notify').textContent = enabled() ? 'Turn off notifications' : 'Turn on notifications';
-  $('btn-notify').onclick = async () => {
-    if (enabled()) localStorage.removeItem(ON);
-    else {
-      if (!('Notification' in window) || !('serviceWorker' in navigator)) return setMsg('notify-msg', 'err', 'This browser does not support notifications. On iPhone, open the app from your Home Screen.');
-      if (await Notification.requestPermission() !== 'granted') return setMsg('notify-msg', 'err', 'Notifications are blocked. Allow them in your browser settings, then try again.');
-      localStorage.setItem(ON, '1');
-      localStorage.removeItem(SENT);
-    }
-    $('notify-msg').className = 'set-msg';
-    label(); refresh();
-  };
-  label();
+  const field = (k, label, type = 'time') => `<div class="field"><label>${label}</label><input type="${type}" min="0" max="30" data-k="${k}" value="${set[k]}"></div>`;
+
+  function drawSettings() {
+    card.innerHTML = `<h3>🔔 Alerts</h3>
+      <div class="sr"><b>Push notifications</b><button class="sw ${enabled() ? 'on' : ''}" id="sw-push" aria-label="Push notifications"></button></div>
+      <div class="sr"><b>Pause notifications</b><button class="sw ${set.pause ? 'on' : ''}" id="sw-pause" aria-label="Pause notifications"></button></div>
+      <div class="g2">${field('time', 'Daily reminder time')}${field('days', 'Days before a bill', 'number')}</div>
+      <p class="hint">🌙 Quiet hours (no push notifications)</p><div class="g2">${field('qf', 'From')}${field('qt', 'To')}</div>
+      <p class="hint">Reminders arrive while the app is open or in the background.</p><div class="set-msg" id="notify-msg"></div>`;
+    $('sw-push').onclick = togglePush;
+    $('sw-pause').onclick = () => { set.pause = !set.pause; saveSet(); drawSettings(); };
+    card.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { set[i.dataset.k] = i.type === 'number' ? +i.value : i.value; saveSet(); });
+  }
+  function saveSet() { localStorage.setItem(KEY, JSON.stringify(set)); refresh(); }
+
+  async function togglePush() {
+    if (enabled()) { localStorage.removeItem(ON); return drawSettings(); }
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) return setMsg('notify-msg', 'err', 'Notifications are not supported here. On iPhone, add the app to your Home Screen first.');
+    const answer = await Notification.requestPermission();   // opens the browser's permission box
+    if (answer !== 'granted') return setMsg('notify-msg', 'err', answer === 'denied'
+      ? 'Blocked for ' + location.host + '. In Chrome, tap the icon left of the address, then Permissions, Notifications, Allow.'
+      : 'The permission box was closed. Tap the switch again.');
+    localStorage.setItem(ON, '1');
+    localStorage.removeItem(SENT);
+    drawSettings();
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('Taha Vault', { body: 'Notifications are on for this device.', icon: 'icon-192.png', tag: 'tv-test' });
+    refresh();
+  }
 
   async function push() {
-    if (!enabled()) return;
+    const hm = new Date().toTimeString().slice(0, 5);
+    const quiet = set.qf > set.qt ? (hm >= set.qf || hm < set.qt) : (hm >= set.qf && hm < set.qt);
+    if (!enabled() || set.pause || quiet || hm < set.time) return;
     const reg = await navigator.serviceWorker.ready;
     const sent = JSON.parse(localStorage.getItem(SENT) || '{}');
     for (const n of items.filter(n => n.level !== 'info' && !sent[n.id])) {
@@ -1264,23 +1286,36 @@
     localStorage.setItem(SENT, JSON.stringify(sent));
   }
 
+  function itemCard(n) {
+    const box = el('div', { className: 'nc ' + n.level, onclick: () => { panel.hidden = true; showPage(n.page); } },
+      el('i', { textContent: n.icon }), el('div', {}, el('b', { textContent: n.title }), el('small', { textContent: n.text })));
+    if (n.id.startsWith('due|')) box.append(el('button', { textContent: 'Mark paid', onclick: e => {
+      e.stopPropagation();
+      const w = document.querySelector('#page-school iframe').contentWindow;
+      w.eval(`setSt(${JSON.stringify(n.id.split('|')[1])},'paid');$('#np').hidden=true`);
+      refresh();
+    } }));
+    return box;
+  }
+
   function refresh() {
     if (!$('app').classList.contains('visible') || localStorage.getItem(LOGGED_OUT_KEY) === '1') { items = []; panel.hidden = true; return; }
     const next = [];
     for (const [page, [icon, code]] of Object.entries(SOURCES)) {
       const f = document.querySelector('#page-' + page + ' iframe');
       if (f.getAttribute('src') !== f.dataset.src) { f.src = f.dataset.src; continue; }   // load in background
-      try { next.push(...f.contentWindow.eval(code).map(n => ({ ...n, page, icon }))); }
+      try { next.push(...f.contentWindow.eval(code.replace('<= 3', '<= ' + Number(set.days))).map(n => ({ ...n, page, icon }))); }
       catch (e) { console.debug('notifications not ready:', page, e.message); }
     }
     const rank = { bad: 0, warn: 1, info: 2 };
     items = next.sort((a, b) => rank[a.level] - rank[b.level]);
     badge.textContent = items.length; badge.hidden = !items.length;
-    panel.replaceChildren(...(items.length ? items.map(n => el('button', {
-      className: 'bn ' + n.level, onclick: () => { panel.hidden = true; showPage(n.page); }
-    }, el('span', { textContent: n.icon }), el('div', {}, n.title, el('small', { textContent: n.text })))) : [el('p', { className: 'bn', textContent: 'Nothing needs your attention.' })]));
+    const head = el('div', { className: 'nh' }, el('h3', {}, 'Notifications ', el('em', { textContent: items.length })),
+      el('button', { textContent: '✕', ariaLabel: 'Close', onclick: () => panel.hidden = true }));
+    panel.replaceChildren(head, ...(items.length ? items.map(itemCard) : [el('div', { className: 'ne', textContent: '🎉 All caught up. Nothing needs your attention.' })]));
     push().catch(console.warn);
   }
+  drawSettings();
 
   navigator.serviceWorker?.addEventListener('message', e => e.data?.page && showPage(e.data.page));
   setInterval(refresh, 10000);
