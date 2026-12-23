@@ -1179,5 +1179,119 @@
       document.getElementById('nav-trigger').classList.remove('open');
     }
   </script>
+  <script>
+/* Taha Vault: unified bell + device notifications */
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const ON = 'tv_notify', SENT = 'tv_notify_sent';
+  let items = [];
+
+  // Each source runs inside its module's iframe, so it reuses that module's own rules.
+  const SOURCES = {
+    finance: ['💰', `(() => {
+      const out = [], m = curMonth(), day = cairoNow().getDate(), spent = {}; let total = 0;
+      billRows().filter(b => billState(b) === 'pending').forEach(b => out.push({
+        id: 'bill|' + b.id + '|' + m, title: (b.name || b.cat) + ' bill',
+        text: fN(b.amt) + ' EGP, due on day ' + b.day,
+        level: b.day < day ? 'bad' : b.day - day <= 3 ? 'warn' : 'info' }));
+      txs().filter(r => r.type === 'outcome' && r.date && r.date.startsWith(m)).forEach(r => {
+        spent[r.category] = (spent[r.category] || 0) + +r.amount; total += +r.amount; });
+      const check = (name, s, b) => { if (b && s >= b * .95) out.push({
+        id: 'budget|' + name + '|' + m + (s >= b ? '|over' : ''), title: name + (s >= b ? ' is over budget' : ' is near its budget'),
+        text: fN(s) + ' of ' + fN(b) + ' EGP', level: s >= b ? 'bad' : 'warn' }); };
+      Object.entries(catBudgets).forEach(([k, b]) => k.startsWith('outcome|') && check(k.slice(8), spent[k.slice(8)] || 0, b));
+      check('Monthly spending', total, budgetGoal);
+      return out; })()`],
+    auto: ['🚗', `[...services.filter(s => s.next_date || s.next_km), ...reminders].flatMap(s => {
+      const c = cars.find(c => c.id === s.car_id); if (!c) return [];
+      const st = status(s, c); if (st[0] === 'ok') return [];
+      return [{ id: 'auto|' + s.id + '|' + st[0], title: s.type + ': ' + st[1], level: st[0],
+        text: [c.name, s.next_date && fmtD(s.next_date), s.next_km && fmt(s.next_km) + ' km'].filter(Boolean).join(', ') }]; })`],
+    school: ['🎒', `!ready ? [] : notes().map(x => x.t === 'due' ? {
+        id: 'due|' + x.tx.id + (x.tx.date < today() ? '|late' : ''), title: kid(x.tx.kid).n + ': ' + (x.tx.desc || cat(x.tx.cat).n),
+        text: money(x.tx.amount) + ', due ' + x.tx.date, level: x.tx.date < today() ? 'bad' : 'warn' }
+      : x.t === 'over' ? { id: 'over|' + x.k.id + '|' + x.c.id, title: x.k.n + ': ' + x.c.n + ' over budget',
+        text: money(x.p) + ' of ' + money(x.b), level: 'bad' }
+      : { id: 'bday|' + x.k.id + '|' + new Date().getFullYear(), title: x.k.n + ' birthday',
+        text: x.dd ? 'In ' + x.dd + ' days' : 'Today', level: 'info' })`]
+  };
+
+  document.head.append(el('style', { textContent: `
+    .page-section{display:block;visibility:hidden}.page-section.active{visibility:visible}
+    #bell{position:relative;width:32px;height:32px;border:0;background:var(--surface2);border-radius:9px;cursor:pointer}
+    #bell b{position:absolute;top:-4px;right:-4px;min-width:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font:700 10px/16px Inter,sans-serif}
+    #bell-panel{position:fixed;top:calc(var(--nav-height) + 6px);right:12px;width:340px;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto;z-index:550;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);padding:8px}
+    .bn{display:flex;gap:10px;width:100%;text-align:left;border:0;border-left:3px solid var(--accent);background:none;padding:10px;font:13px Inter,sans-serif;color:var(--text);cursor:pointer}
+    .bn:hover{background:var(--surface2)}.bn.bad{border-color:var(--danger)}.bn.warn{border-color:var(--gold)}.bn small{display:block;color:var(--text-muted)}` }));
+
+  const badge = el('b', { hidden: true });
+  const bell = el('button', { id: 'bell', ariaLabel: 'Notifications' }, '🔔', badge);
+  const panel = el('div', { id: 'bell-panel', hidden: true });
+  $('top-initials').before(bell);
+  document.body.append(panel);
+  bell.onclick = e => { e.stopPropagation(); closeUserMenu(); closeNav(); panel.hidden = !panel.hidden; refresh(); };
+  panel.onclick = e => e.stopPropagation();
+  document.addEventListener('click', () => panel.hidden = true);
+  window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') panel.hidden = true; }, 0));
+
+  const card = el('div', { className: 'settings-card' });
+  card.innerHTML = '<h3>🔔 Device notifications</h3><p class="hint">Alerts for bills, budgets, car service and school payments on this device, while Taha Vault is open or in the background. On iPhone, first add the app to your Home Screen.</p><button class="btn-primary" id="btn-notify"></button><div class="set-msg" id="notify-msg"></div>';
+  document.querySelector('#page-settings .settings-wrap').prepend(card);
+  const enabled = () => localStorage.getItem(ON) === '1' && window.Notification?.permission === 'granted';
+  const label = () => $('btn-notify').textContent = enabled() ? 'Turn off notifications' : 'Turn on notifications';
+  $('btn-notify').onclick = async () => {
+    if (enabled()) localStorage.removeItem(ON);
+    else {
+      if (!('Notification' in window) || !('serviceWorker' in navigator)) return setMsg('notify-msg', 'err', 'This browser does not support notifications. On iPhone, open the app from your Home Screen.');
+      if (await Notification.requestPermission() !== 'granted') return setMsg('notify-msg', 'err', 'Notifications are blocked. Allow them in your browser settings, then try again.');
+      localStorage.setItem(ON, '1');
+      localStorage.removeItem(SENT);
+    }
+    $('notify-msg').className = 'set-msg';
+    label(); refresh();
+  };
+  label();
+
+  async function push() {
+    if (!enabled()) return;
+    const reg = await navigator.serviceWorker.ready;
+    const sent = JSON.parse(localStorage.getItem(SENT) || '{}');
+    for (const n of items.filter(n => n.level !== 'info' && !sent[n.id])) {
+      await reg.showNotification(n.icon + ' ' + n.title, { body: n.text, tag: n.id, icon: 'icon-192.png', data: n.page });
+      sent[n.id] = 1;
+    }
+    localStorage.setItem(SENT, JSON.stringify(sent));
+  }
+
+  function refresh() {
+    if (!$('app').classList.contains('visible') || localStorage.getItem(LOGGED_OUT_KEY) === '1') { items = []; panel.hidden = true; return; }
+    const next = [];
+    for (const [page, [icon, code]] of Object.entries(SOURCES)) {
+      const f = document.querySelector('#page-' + page + ' iframe');
+      if (f.getAttribute('src') !== f.dataset.src) { f.src = f.dataset.src; continue; }   // load in background
+      try { next.push(...f.contentWindow.eval(code).map(n => ({ ...n, page, icon }))); }
+      catch (e) { console.debug('notifications not ready:', page, e.message); }
+    }
+    const rank = { bad: 0, warn: 1, info: 2 };
+    items = next.sort((a, b) => rank[a.level] - rank[b.level]);
+    badge.textContent = items.length; badge.hidden = !items.length;
+    panel.replaceChildren(...(items.length ? items.map(n => el('button', {
+      className: 'bn ' + n.level, onclick: () => { panel.hidden = true; showPage(n.page); }
+    }, el('span', { textContent: n.icon }), el('div', {}, n.title, el('small', { textContent: n.text })))) : [el('p', { className: 'bn', textContent: 'Nothing needs your attention.' })]));
+    push().catch(console.warn);
+  }
+
+  navigator.serviceWorker?.addEventListener('message', e => e.data?.page && showPage(e.data.page));
+  setInterval(refresh, 10000);
+
+  // Pick up changes made on other devices: reload background modules on return after 15 minutes.
+  let away = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { away = Date.now(); return; }
+    if (away && Date.now() - away > 9e5) document.querySelectorAll('.page-section:not(.active) iframe[src$=".html"]').forEach(f => f.contentWindow.location.reload());
+  });
+})();
+</script>
 </body>
 </html>
