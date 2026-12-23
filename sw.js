@@ -1,5 +1,5 @@
 // Taha Vault Service Worker — cache-first with update broadcast
-const CACHE_NAME = 'taha-vault-v5';
+const CACHE_NAME = 'taha-vault-v7';
 const ASSETS = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -41,4 +41,13 @@ self.addEventListener('fetch', (event) => {
 // Notify all clients when a new SW takes over
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    if (!list.length) return clients.openWindow('./');
+    list[0].postMessage({ page: event.notification.data });
+    return list[0].focus();
+  }));
 });
