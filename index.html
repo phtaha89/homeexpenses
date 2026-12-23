@@ -1195,7 +1195,7 @@
       const nd = cairoNow(); nd.setDate(1); nd.setMonth(nd.getMonth() + 1);
       const nm = nd.getFullYear() + '-' + String(nd.getMonth() + 1).padStart(2, '0');
       const bill = (b, mo) => out.push({ id: 'bill|' + b.id + '|' + mo, title: (b.name || b.cat) + ' bill', due: iso(mo, b.day), text: fN(b.amt) + ' EGP' });
-      billRows().forEach(b => { const st = billState(b); if (st === 'pending') bill(b, m); if (st !== 'finished' && st !== 'paused') bill(b, nm); });
+      billRows().filter(b => !isShopBill(b) || b.freq >= 12).forEach(b => { const st = billState(b); if (st === 'pending') bill(b, m); if (st !== 'finished' && st !== 'paused' && (!window.dueMonth || dueMonth(b, nm))) bill(b, nm); });
       txs().filter(r => r.type === 'outcome' && r.date && r.date.startsWith(m)).forEach(r => {
         spent[r.category] = (spent[r.category] || 0) + +r.amount; total += +r.amount; });
       const check = (name, s, b) => { if (b && s >= b * .95) out.push({
@@ -1230,6 +1230,10 @@
     .nh{display:flex;justify-content:space-between;align-items:center}.nh em{font-style:normal;background:var(--accent);color:#fff;border-radius:99px;padding:1px 9px;font-size:12px}.nh button{border:0;background:var(--bg);width:32px;height:32px;border-radius:50%;cursor:pointer}
     .nc{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:18px;padding:10px;margin-top:8px;font-size:13px;cursor:pointer}.nc i{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;font-style:normal;font-size:18px;background:#1e4e9c22}.nc.bad i{background:#dc262622}.nc.warn i{background:#d9770622}.nc div{flex:1;min-width:0}.nc small{display:block;color:var(--text-muted);font-size:12px}.nc button{border:0;background:var(--accent);color:#fff;border-radius:99px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
     .md{display:flex;align-items:center;gap:8px;font-size:12px}.md input{width:56px;padding:8px;border:1px solid var(--border);border-radius:10px;text-align:center}summary{cursor:pointer;margin-top:12px;font-size:13px;font-weight:600;color:var(--text-muted)}
+    .nc.done{background:#d9dde3;filter:grayscale(1);color:#6b7280}.nc.done small{color:#6b7280}
+    .tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:5px;margin-bottom:16px}.tabs button{flex:1;min-width:0;border:0;background:none;border-radius:12px;padding:10px 4px;font:600 13px Inter,sans-serif;color:var(--text-muted);cursor:pointer}.tabs button.on{background:var(--accent);color:#fff}
+    .tab-off{display:none!important}.settings-wrap{max-width:640px}
+    @media(max-width:600px){.settings-wrap{padding:14px 10px}.settings-card{padding:16px}}
     .ne{text-align:center;padding:26px 10px;font-size:13px;color:var(--text-muted)}
     .sr{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 input{min-width:0}
     .sw{width:48px;height:28px;border-radius:14px;background:var(--border);border:0;position:relative;cursor:pointer;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.sw.on{background:var(--teal)}.sw.on::after{left:23px}` }));
@@ -1293,7 +1297,7 @@
   async function push() {
     const hm = new Date().toTimeString().slice(0, 5);
     const quiet = set.qf > set.qt ? (hm >= set.qf || hm < set.qt) : (hm >= set.qf && hm < set.qt);
-    if (!enabled() || set.pause || quiet || hm < set.time) return;
+    if (!doneReady || !enabled() || set.pause || quiet || hm < set.time) return;
     const reg = await navigator.serviceWorker.ready;
     const sent = JSON.parse(localStorage.getItem(SENT) || '{}');
     for (const page of Object.keys(MODS)) {
@@ -1307,7 +1311,23 @@
     localStorage.setItem(SENT, JSON.stringify(sent));
   }
 
-  const doneList = () => JSON.parse(localStorage.getItem('tv_done') || '[]');
+  let doneKeys = new Set(), doneAt = 0, doneReady = false;
+  const doneList = () => [...doneKeys];
+  async function loadDone() {
+    doneAt = Date.now();
+    const { data, error } = await sb.from('finance_hub').select('category').eq('entry_type', 'notify_done');
+    if (error) return console.warn(error);
+    doneKeys = new Set(data.map(r => r.category)); doneReady = true; refresh();
+  }
+  async function toggleDone(key) {
+    const undo = doneKeys.has(key);
+    undo ? doneKeys.delete(key) : doneKeys.add(key); refresh();
+    const table = sb.from('finance_hub');
+    const { error } = undo ? await table.delete().eq('entry_type', 'notify_done').eq('category', key)
+      : await table.insert([{ entry_type: 'notify_done', type: 'settings', category: key, amount: 0, description: '', date: new Date().toISOString().slice(0, 10) }]);
+    if (error) alert('Could not sync: ' + error.message);
+    loadDone();
+  }
 
   function itemCard(n) {
     const box = el('div', { className: 'nc ' + n.level, onclick: () => { panel.hidden = true; showPage(n.page); } },
@@ -1318,16 +1338,15 @@
       w.eval(`setSt(${JSON.stringify(n.id.split('|')[1])},'paid');$('#np').hidden=true`);
       refresh();
     } }));
-    if (/^(bday|over|budget)\|/.test(n.id)) box.append(n.done ? el('span', { textContent: '✓ Done' }) : el('button', { textContent: 'Done', onclick: e => {
-      e.stopPropagation();
-      localStorage.setItem('tv_done', JSON.stringify([...doneList(), n.key].slice(-300)));
-      refresh();
-    } }));
+    if (/^(bday|over|budget)\|/.test(n.id)) box.append(el('button', { textContent: n.done ? 'Undo' : 'Done',
+      onclick: e => { e.stopPropagation(); toggleDone(n.key); } }));
+    if (n.done) box.classList.add('done');
     return box;
   }
 
   function refresh() {
     if (!$('app').classList.contains('visible') || localStorage.getItem(LOGGED_OUT_KEY) === '1') { items = []; panel.hidden = true; return; }
+    if (Date.now() - doneAt > 30000) loadDone();
     const next = [];
     for (const [page, [icon, code]] of Object.entries(SOURCES)) {
       const f = document.querySelector('#page-' + page + ' iframe');
@@ -1356,6 +1375,14 @@
     push().catch(console.warn);
   }
   drawSettings();
+
+  const wrap = document.querySelector('#page-settings .settings-wrap');
+  const panes = [['🔔 Alerts', card], ['🔐 Biometric', $('bio-card')], ['🔑 Password', $('btn-pw').closest('.settings-card')]]
+    .filter(([, pane]) => pane.style.display !== 'none');
+  const tabs = el('div', { className: 'tabs', role: 'tablist' });
+  const open = i => panes.forEach(([, pane], j) => { pane.classList.toggle('tab-off', i !== j); tabs.children[j].classList.toggle('on', i === j); });
+  tabs.append(...panes.map(([name], i) => el('button', { textContent: name, role: 'tab', onclick: () => open(i) })));
+  wrap.prepend(tabs); open(0);
 
   navigator.serviceWorker?.addEventListener('message', e => e.data?.page && showPage(e.data.page));
   setInterval(refresh, 10000);
