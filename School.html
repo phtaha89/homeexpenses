@@ -888,4 +888,153 @@ togNp=()=>{if(!ready)return;const p=$('#np');if(!p.hidden){p.hidden=true;return}
   const t=x.tx,late=t.date<today();return item(late?'red':'amber',late?'⏰':'📅',money(t.amount),`${esc(kid(t.kid).n)} · ${esc(cat(t.cat).n)}<br>${late?'Overdue since':'Due'} ${t.date}`,`<button onclick="setSt('${t.id}','paid')">Mark paid</button>`)}).join('')||'<div class="ne"><span style="font-size:34px">🎉</span><b>All caught up</b>Nothing needs your attention.</div>'}`};
 boot();
 
-</script></body></html>
+</script><script>
+/* School Budget add-on: kids' profile photos */
+(() => {
+  const style = document.createElement('style');
+  style.textContent = `
+  .kp{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:8px}
+  .kp canvas{width:160px;height:160px;border-radius:50%;background:var(--bg);border:1px solid var(--line);touch-action:none;cursor:grab}
+  .kp input[type=range]{max-width:200px;padding:0}
+  .kimg{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px}`;
+  document.head.append(style);
+
+  let photos = {}, loadedFor = null, editor = null;
+  const rows = () => sb.from('finance_hub');
+
+  async function load() {
+    const id = user.id;
+    loadedFor = id;
+    const { data, error } = await rows().select('category,description').eq('entry_type', 'kid_photo');
+    if (error) { loadedFor = null; return toast('Could not load photos'); }
+    photos = Object.fromEntries(data.map(r => [r.category, r.description]));
+    decorate();
+  }
+
+  async function store(kidId, url) {
+    const old = await rows().select('id').eq('entry_type', 'kid_photo').eq('category', kidId);
+    let error = old.error;
+    if (!error && url) ({ error } = await rows().insert([{ entry_type: 'kid_photo', type: 'settings', category: kidId, amount: 0, description: url, date: today() }]));
+    if (!error && old.data.length) ({ error } = await rows().delete().in('id', old.data.map(r => r.id)));
+    if (error) return toast('Could not save photo: ' + error.message);
+    if (url) photos[kidId] = url; else delete photos[kidId];
+    render();
+  }
+
+  const fill = (el, url) => {
+    el.textContent = '';
+    el.style.background = `url("${url}") center/cover`;
+  };
+
+  function decorate() {
+    document.querySelectorAll('#v button[onclick]').forEach(b => {
+      const m = /S\.(?:kid|catKid)='([^']+)'/.exec(b.getAttribute('onclick')), url = m && photos[m[1]];
+      if (!url) return;
+      if (b.classList.contains('av')) return fill(b.querySelector('i'), url);
+      if (!b.querySelector('.kimg')) b.prepend(Object.assign(document.createElement('img'), { className: 'kimg', src: url, alt: '' }));
+    });
+    document.querySelectorAll('#v .tx[onclick^="kidModal("]').forEach(row => {
+      const url = photos[row.getAttribute('onclick').split("'")[1]];
+      if (url) fill(row.querySelector('.ic'), url);
+    });
+  }
+
+  const _render = render;
+  render = function () {
+    _render();
+    if (!ready) return;
+    if (loadedFor !== user.id) { photos = {}; load(); }
+    decorate();
+  };
+
+  const _kidModal = kidModal;
+  kidModal = function (id, force) {
+    _kidModal(id, force);
+    const wrap = document.createElement('div');
+    wrap.className = 'kp';
+    wrap.innerHTML = `<canvas width="320" height="320" aria-label="Photo preview, drag to position"></canvas>
+      <input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom" hidden>
+      <div class="row"><button type="button" class="btn g s">Choose photo</button><button type="button" class="btn g s">Remove</button></div>
+      <input type="file" accept="image/*" hidden>`;
+    document.querySelector('#ov h3').after(wrap);
+    const canvas = wrap.querySelector('canvas'), ctx = canvas.getContext('2d');
+    const [zoom, file] = wrap.querySelectorAll('input'), [pick, del] = wrap.querySelectorAll('button');
+    const state = editor = { canvas, img: null, removed: false };
+    let x = 0, y = 0, scale = 1, last = null;
+
+    const clear = () => {
+      ctx.clearRect(0, 0, 320, 320);
+      ctx.font = '120px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(document.getElementById('kgen').value === 'girl' ? '👧' : '👦', 160, 170);
+    };
+    const draw = () => {
+      const w = state.img.width * scale, h = state.img.height * scale;
+      x = Math.min(0, Math.max(320 - w, x));
+      y = Math.min(0, Math.max(320 - h, y));
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 320, 320);
+      ctx.drawImage(state.img, x, y, w, h);
+    };
+    const base = () => Math.max(320 / state.img.width, 320 / state.img.height);
+
+    clear();
+    if (photos[id]) {
+      const saved = new Image();
+      saved.onload = () => { if (!state.img && !state.removed) ctx.drawImage(saved, 0, 0, 320, 320); };
+      saved.src = photos[id];
+    }
+    pick.onclick = () => file.click();
+    file.onchange = async () => {
+      const f = file.files[0];
+      file.value = '';
+      if (!f) return;
+      try { state.img = await createImageBitmap(f); }
+      catch { return toast('This picture could not be read. Try a JPG or PNG.'); }
+      state.removed = false;
+      zoom.hidden = false;
+      zoom.value = 1;
+      scale = base();
+      x = (320 - state.img.width * scale) / 2;
+      y = (320 - state.img.height * scale) / 2;
+      draw();
+    };
+    zoom.oninput = () => {
+      const next = base() * zoom.value;
+      x = 160 - (160 - x) * next / scale;
+      y = 160 - (160 - y) * next / scale;
+      scale = next;
+      draw();
+    };
+    canvas.onpointerdown = e => { last = e; canvas.setPointerCapture(e.pointerId); };
+    canvas.onpointermove = e => {
+      if (!last || !state.img) return;
+      const k = 320 / canvas.clientWidth;
+      x += (e.clientX - last.clientX) * k;
+      y += (e.clientY - last.clientY) * k;
+      last = e;
+      draw();
+    };
+    canvas.onpointerup = canvas.onpointercancel = () => last = null;
+    del.onclick = () => { state.img = null; state.removed = true; zoom.hidden = true; clear(); };
+  };
+
+  const _saveKid = saveKid;
+  saveKid = function (id) {
+    const before = S.kids.map(k => k.id), ed = editor;
+    const url = ed?.img ? ed.canvas.toDataURL('image/jpeg', .85) : ed?.removed ? '' : null;
+    _saveKid(id);
+    if (document.getElementById('ov')) return; // not saved, e.g. name missing
+    const kidId = id || S.kids.find(k => !before.includes(k.id))?.id;
+    if (kidId && url !== null) store(kidId, url);
+  };
+
+  const _delKid = delKid;
+  delKid = function (id) {
+    _delKid(id);
+    if (!S.kids.some(k => k.id === id)) store(id, '');
+  };
+})();
+</script>
+</body></html>
