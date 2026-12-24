@@ -551,6 +551,29 @@
       .dashboard-container { padding: 24px 20px 20px; }
       :root { --nav-height: 42px; }
     }
+
+    #daybox{float:right;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:10px 16px;box-shadow:var(--shadow-sm);margin-left:12px}
+    #daybox b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}#daybox span{display:block;font-size:12px;color:var(--text-muted)}#daybox time{display:block;font:800 22px 'Sora',sans-serif;margin-top:2px}
+
+    #intro{background:radial-gradient(circle at 50% 38%,#1f4f99 0,#111827 65%)}
+    #intro .particle{display:none}
+    .intro-logo{width:136px;height:136px;border-radius:50%;animation:logoPop .6s both,unlockGlow .9s 2s ease-out}
+    .intro-logo svg{width:100px;height:100px;animation:dial 1.8s .4s cubic-bezier(.65,0,.35,1) both}
+    .intro-logo circle,.intro-logo line{stroke-dasharray:140;animation:draw 1.2s .2s ease both}
+    .intro-title{animation:reveal .8s 1.5s cubic-bezier(.2,.8,.2,1) both}
+    .intro-sub{animation-delay:1.9s}
+    @keyframes dial{0%{transform:rotate(0)}40%{transform:rotate(220deg)}72%{transform:rotate(-70deg)}100%{transform:rotate(0)}}
+    @keyframes draw{from{stroke-dashoffset:140}to{stroke-dashoffset:0}}
+    @keyframes unlockGlow{0%{box-shadow:0 0 0 0 rgba(127,179,255,.7)}100%{box-shadow:0 0 0 70px rgba(127,179,255,0)}}
+    @keyframes reveal{from{opacity:0;letter-spacing:.3em;filter:blur(8px)}to{opacity:1;letter-spacing:-.5px;filter:none}}
+    @media(max-width:600px){
+      #daybox{float:none;display:flex;gap:6px;width:fit-content;margin:0 0 10px;padding:5px 12px;border-radius:99px;font-size:12px}
+      #daybox b,#daybox span{font-size:12px;text-transform:none;letter-spacing:0}
+      #daybox time{display:none}
+    }
+    .has-photo .user-avatar,.has-photo .top-user-indicator{background:var(--accent-soft) var(--photo) center/cover;color:transparent}
+    .has-photo .top-user-indicator{width:32px;height:32px;border-radius:50%}
+    @media(prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
   </style>
 </head>
 <body>
@@ -690,9 +713,9 @@
       <!-- HOME -->
       <section id="page-home" class="page-section active">
         <div class="dashboard-container">
-          <div class="welcome-section">
+          <div class="welcome-section"><div id="daybox"><b id="db-day"></b><span id="db-date"></span><time id="db-time"></time></div>
             <div class="welcome-tag">✦ Dashboard</div>
-            <h2 style="font-family:'Sora',sans-serif;font-size:28px;font-weight:800;">Hello, Taha!</h2>
+            <h2 style="font-family:'Sora',sans-serif;font-size:28px;font-weight:800;" id="greet">Hello, Taha!</h2>
             <p style="color:var(--text-muted); font-size: 14px; margin-top: 4px;">Manage your lifestyle in one tap.</p>
           </div>
           <div class="cards-grid">
@@ -1166,6 +1189,15 @@
       if (!isInit) closeNav();
     }
 
+    function tick() {
+      const d = new Date(), h = d.getHours();
+      document.getElementById('greet').textContent = (h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening') + ', Taha!';
+      document.getElementById('db-day').textContent  = d.toLocaleDateString('en', { weekday: 'long' });
+      document.getElementById('db-date').textContent = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      document.getElementById('db-time').textContent = d.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+    }
+    tick(); setInterval(tick, 1000);
+
     function toggleNav() {
       const s = document.getElementById('sidebar');
       const open = s.classList.toggle('open');
@@ -1275,7 +1307,29 @@
     $('sw-pause').onclick = () => { set.pause = !set.pause; saveSet(); drawSettings(); };
     card.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { set[i.dataset.k] = i.type === 'number' ? +i.value : i.value; saveSet(); });
   }
-  function saveSet() { localStorage.setItem(KEY, JSON.stringify(set)); refresh(); }
+  let setRow = null, saving = Promise.resolve();
+  function saveSet() {
+    localStorage.setItem(KEY, JSON.stringify(set)); refresh();
+    saving = saving.then(async () => {
+      const row = { entry_type: 'notify_settings', type: 'settings', category: 'notify', amount: 0, description: JSON.stringify(set), date: new Date().toISOString().slice(0, 10) };
+      const t = sb.from('finance_hub');
+      const { data, error } = setRow ? await t.update(row).eq('id', setRow).select('id') : await t.insert([row]).select('id');
+      if (error) return setMsg('notify-msg', 'err', 'Could not sync: ' + error.message);
+      setRow = data[0]?.id ?? null;
+    });
+  }
+  async function loadSet() {
+    await saving;
+    const { data, error } = await sb.from('finance_hub').select('id,description').eq('entry_type', 'notify_settings').limit(1);
+    if (error) throw error;
+    if (!data.length) { setRow = null; return saveSet(); }
+    setRow = data[0].id;
+    const cloud = JSON.parse(data[0].description);
+    if (JSON.stringify(cloud) === JSON.stringify(set)) return;
+    Object.assign(set, cloud);
+    localStorage.setItem(KEY, JSON.stringify(set));
+    if (!card.contains(document.activeElement)) drawSettings();
+  }
 
   async function togglePush() {
     if (enabled()) { localStorage.removeItem(ON); return drawSettings(); }
@@ -1317,7 +1371,9 @@
     doneAt = Date.now();
     const { data, error } = await sb.from('finance_hub').select('category').eq('entry_type', 'notify_done');
     if (error) return console.warn(error);
-    doneKeys = new Set(data.map(r => r.category)); doneReady = true; refresh();
+    doneKeys = new Set(data.map(r => r.category));
+    try { await loadSet(); } catch (e) { return console.warn(e); }
+    doneReady = true; refresh();
   }
   async function toggleDone(key) {
     const undo = doneKeys.has(key);
@@ -1345,8 +1401,9 @@
   }
 
   function refresh() {
-    if (!$('app').classList.contains('visible') || localStorage.getItem(LOGGED_OUT_KEY) === '1') { items = []; panel.hidden = true; return; }
+    if (!$('app').classList.contains('visible') || localStorage.getItem(LOGGED_OUT_KEY) === '1') { items = []; panel.hidden = true; photoLoaded = false; return; }
     if (Date.now() - doneAt > 30000) loadDone();
+    if (!photoLoaded) loadPhoto();
     const next = [];
     for (const [page, [icon, code]] of Object.entries(SOURCES)) {
       const f = document.querySelector('#page-' + page + ' iframe');
@@ -1365,7 +1422,8 @@
       const label = bday ? (left < 0 ? 'Was yesterday' : left === 0 ? 'Today' : 'In ' + left + (left === 1 ? ' day' : ' days')) : when;
       return { ...n, left, done, now: now && !done, key, text: [n.text, label, n.due].filter(Boolean).join(' · '),
         level: done ? 'info' : left !== null && left < 0 && !bday ? 'bad' : n.level === 'bad' ? 'bad' : now ? 'warn' : 'info' };
-    }).filter(n => n.now || n.done || (n.left !== null && n.left <= 30)).sort((a, b) => b.now - a.now || (a.left ?? 0) - (b.left ?? 0));
+    });
+    items = items.filter(n => n.now || n.done || (n.left !== null && n.left <= 30)).sort((a, b) => b.now - a.now || (a.left ?? 0) - (b.left ?? 0));
     const act = items.filter(n => n.now), later = items.filter(n => !n.now && !n.done), finished = items.filter(n => n.done);
     badge.textContent = act.length; badge.hidden = !act.length;
     const head = el('div', { className: 'nh' }, el('h3', {}, 'Notifications ', el('em', { textContent: act.length })),
@@ -1377,7 +1435,47 @@
   drawSettings();
 
   const wrap = document.querySelector('#page-settings .settings-wrap');
-  const panes = [['🔔 Alerts', card], ['🔐 Biometric', $('bio-card')], ['🔑 Password', $('btn-pw').closest('.settings-card')]]
+  // Profile photo, stored in Supabase so every device shows it
+  const photoCard = el('div', { className: 'settings-card' });
+  photoCard.innerHTML = '<h3>👤 Profile photo</h3><p class="hint">Choose a picture. It is cropped to a square and shown on all your devices.</p><input type="file" id="photo-file" accept="image/*" hidden><button class="btn-primary" id="photo-pick">Choose photo</button><button class="btn-logout" id="photo-remove" style="margin-top:10px;justify-content:center">Remove photo</button><div class="set-msg" id="photo-msg"></div>';
+  wrap.append(photoCard);
+  const showPhoto = url => {
+    document.body.style.setProperty('--photo', url ? `url("${url}")` : 'none');
+    document.body.classList.toggle('has-photo', !!url);
+  };
+  async function savePhoto(url) {
+    setMsg('photo-msg', 'ok', 'Saving…');
+    const t = () => sb.from('finance_hub');
+    const old = await t().select('id').eq('entry_type', 'profile_photo');
+    let error = old.error;
+    if (!error && url) ({ error } = await t().insert([{ entry_type: 'profile_photo', type: 'settings', category: 'photo', amount: 0, description: url, date: new Date().toISOString().slice(0, 10) }]));
+    if (!error && old.data.length) ({ error } = await t().delete().in('id', old.data.map(r => r.id)));
+    if (error) return setMsg('photo-msg', 'err', 'Could not save: ' + error.message);
+    showPhoto(url);
+    setMsg('photo-msg', 'ok', url ? 'Photo saved.' : 'Photo removed.');
+  }
+  $('photo-pick').onclick = () => $('photo-file').click();
+  $('photo-remove').onclick = () => savePhoto('');
+  $('photo-file').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const img = await createImageBitmap(file), side = Math.min(img.width, img.height);
+      const c = el('canvas', { width: 256, height: 256 });
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      await savePhoto(c.toDataURL('image/jpeg', .82));
+    } catch { setMsg('photo-msg', 'err', 'This picture could not be read. Try a JPG or PNG.'); }
+  };
+  let photoLoaded = false;
+  async function loadPhoto() {
+    photoLoaded = true;
+    const { data, error } = await sb.from('finance_hub').select('description').eq('entry_type', 'profile_photo').limit(1);
+    if (error) { photoLoaded = false; return; }
+    showPhoto(data[0]?.description || '');
+  }
+
+  const panes = [['🔔 Alerts', card], ['👤 Photo', photoCard], ['🔐 Biometric', $('bio-card')], ['🔑 Password', $('btn-pw').closest('.settings-card')]]
     .filter(([, pane]) => pane.style.display !== 'none');
   const tabs = el('div', { className: 'tabs', role: 'tablist' });
   const open = i => panes.forEach(([, pane], j) => { pane.classList.toggle('tab-off', i !== j); tabs.children[j].classList.toggle('on', i === j); });
@@ -1391,8 +1489,112 @@
   let away = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { away = Date.now(); return; }
+    photoLoaded = false;
     if (away && Date.now() - away > 9e5) document.querySelectorAll('.page-section:not(.active) iframe[src$=".html"]').forEach(f => f.contentWindow.location.reload());
   });
+})();
+</script>
+<script>
+/* Taha Vault add-on: photo preview + crop */
+(() => {
+  const style = document.createElement('style');
+  style.textContent = `
+  #crop{margin:auto;border:0;border-radius:20px;padding:18px;width:min(340px,94vw);background:var(--surface);color:var(--text);box-shadow:var(--shadow-lg)}
+  #crop::backdrop{background:rgba(17,24,39,.7)}
+  #crop canvas{display:block;margin:12px auto;max-width:100%;border-radius:12px;cursor:grab;touch-action:none;background:var(--surface2)}
+  #crop .row{display:flex;gap:8px;margin-top:10px}
+  #crop button{flex:1;padding:10px 4px;border:1.5px solid var(--border);border-radius:10px;background:none;color:var(--text);font:600 13px Inter,sans-serif;cursor:pointer}
+  #crop button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #crop input{width:100%;accent-color:var(--accent)}
+`;
+  document.head.append(style);
+
+  /* Photo cropper */
+  const box = document.createElement('dialog');
+  box.id = 'crop';
+  const ratios = { '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3, '16:9': 16 / 9 };
+  box.innerHTML = `<h3>Crop photo</h3><canvas></canvas>
+    <input type="range" min="1" max="4" step="0.01" aria-label="Zoom">
+    <div class="row">${Object.keys(ratios).map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
+    <div class="row"><button id="crop-cancel">Cancel</button><button id="crop-save" class="on">Save</button></div>`;
+  document.body.append(box);
+  const canvas = box.querySelector('canvas'), ctx = canvas.getContext('2d'), zoom = box.querySelector('input');
+  let img, x = 0, y = 0, last = null;
+
+  function draw() {
+    const s = Math.max(canvas.width / img.width, canvas.height / img.height) * zoom.value;
+    const w = img.width * s, h = img.height * s;
+    x = Math.min(0, Math.max(canvas.width - w, x));
+    y = Math.min(0, Math.max(canvas.height - h, y));
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, x, y, w, h);
+  }
+
+  function setRatio(name) {
+    const r = ratios[name];
+    canvas.width = r >= 1 ? 512 : Math.round(512 * r);
+    canvas.height = r >= 1 ? Math.round(512 / r) : 512;
+    canvas.style.width = (r >= 1 ? 300 : 300 * r) + 'px';
+    zoom.value = 1;
+    const s = Math.max(canvas.width / img.width, canvas.height / img.height);
+    x = (canvas.width - img.width * s) / 2;
+    y = (canvas.height - img.height * s) / 2;
+    box.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', b.dataset.r === name));
+    draw();
+  }
+
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => setRatio(b.dataset.r));
+  zoom.oninput = () => { // zoom around the center of the frame
+    const old = Math.max(canvas.width / img.width, canvas.height / img.height) * (zoom.dataset.v || 1);
+    const now = Math.max(canvas.width / img.width, canvas.height / img.height) * zoom.value;
+    x = canvas.width / 2 - (canvas.width / 2 - x) * now / old;
+    y = canvas.height / 2 - (canvas.height / 2 - y) * now / old;
+    zoom.dataset.v = zoom.value;
+    draw();
+  };
+  canvas.onpointerdown = e => { last = e; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => {
+    if (!last) return;
+    const k = canvas.width / canvas.clientWidth;
+    x += (e.clientX - last.clientX) * k;
+    y += (e.clientY - last.clientY) * k;
+    last = e;
+    draw();
+  };
+  canvas.onpointerup = canvas.onpointercancel = () => last = null;
+  box.addEventListener('click', e => e.stopPropagation());
+  box.querySelector('#crop-cancel').onclick = () => box.close();
+
+  box.querySelector('#crop-save').onclick = async e => {
+    const url = canvas.toDataURL('image/jpeg', .85);
+    e.target.disabled = true;
+    setMsg('photo-msg', 'ok', 'Saving…');
+    const t = () => sb.from('finance_hub');
+    const old = await t().select('id').eq('entry_type', 'profile_photo');
+    let error = old.error;
+    if (!error) ({ error } = await t().insert([{ entry_type: 'profile_photo', type: 'settings', category: 'photo', amount: 0, description: url, date: new Date().toISOString().slice(0, 10) }]));
+    if (!error && old.data.length) ({ error } = await t().delete().in('id', old.data.map(r => r.id)));
+    e.target.disabled = false;
+    box.close();
+    if (error) return setMsg('photo-msg', 'err', 'Could not save: ' + error.message);
+    document.body.style.setProperty('--photo', `url("${url}")`);
+    document.body.classList.add('has-photo');
+    setMsg('photo-msg', 'ok', 'Photo saved.');
+  };
+
+  // Replaces the old "save immediately" handler
+  document.getElementById('photo-file').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try { img = await createImageBitmap(file); }
+    catch { return setMsg('photo-msg', 'err', 'This picture could not be read. Try a JPG or PNG.'); }
+    delete zoom.dataset.v;
+    box.showModal();
+    setRatio('1:1');
+  };
+  box.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => delete zoom.dataset.v));
 })();
 </script>
 </body>
