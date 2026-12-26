@@ -1210,4 +1210,82 @@ boot();
   };
 })();
 </script>
+<!-- School Budget fixes: paste this whole block just above </body> -->
+<style>
+/* due date dark red, payment date blue */
+.tx-table td:nth-child(4),.hc .due-d{color:#991b1b;font-weight:700}
+.tx-table td:nth-child(5),.hc .pay-d{color:#1d4ed8;font-weight:700}
+@media(prefers-color-scheme:dark){
+  .tx-table td:nth-child(4),.hc .due-d{color:#f87171}
+  .tx-table td:nth-child(5),.hc .pay-d{color:#93c5fd}
+}
+/* compact mobile history cards */
+.hc{border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin:6px 0;cursor:pointer}
+.hc-h,.hc-f{display:flex;align-items:center;gap:8px}
+.hc .ic{width:32px;height:32px;border-radius:10px;font-size:15px}
+.hc-t{flex:1;min-width:0}
+.hc-t b,.hc-t small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-t b{font-size:13px}
+.hc-t small{font-size:11px;color:var(--mut)}
+.hc-h strong{font-size:13px;white-space:nowrap}
+.hc-h .pill{margin:0}
+.hc-r{text-align:right}
+.hc-f{margin-top:6px}
+.hc-d{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 10px;font-size:11px}
+.hc-f button{width:34px;height:34px;flex:none;padding:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-size:15px;cursor:pointer}
+/* smaller text in the add / edit expense form */
+#ov .md:has(#ek) h3{font-size:15px}
+#ov .md:has(#ek) label{font-size:11px;margin:8px 0 3px}
+#ov .md:has(#ek) :is(input,select){font-size:14px;padding:7px 9px}
+#ov .md:has(#ek) .irow :is(input,select){font-size:12px;padding:6px}
+#ov .md:has(#ek) :is(.btn,.chip,.rem,.rcb){font-size:12.5px}
+</style>
+<script>
+(() => {
+  /* stop iPhone zooming in when a smaller field is tapped */
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent))
+    document.querySelector('meta[name=viewport]').content += ',maximum-scale=1';
+
+  /* history cards */
+  const oldRow = txRow;
+  txRow = t => {
+    if (S.v !== 'hist') return oldRow(t);
+    const c = cat(t.cat);
+    const no = t.mode === 'inst' && t.of ? ` (${t.n || 1}/${t.of})` : '';
+    return `<div class="hc" onclick="expModal('${t.id}')">
+      <div class="hc-h"><div class="ic">${esc(c.i)}</div>
+        <div class="hc-t"><b>${esc(t.desc || c.n)}${no}</b><small>${esc(kid(t.kid).n)} · ${esc(c.n)} · ${t.planned ? 'Planned' : 'Unplanned'}</small></div>
+        <div class="hc-r"><strong>${money(t.amount)}</strong><br>${statusPill(t)}</div></div>
+      <div class="hc-f">
+        <div class="hc-d"><span class="due-d">Due ${t.date || '—'}</span>${t.status === 'paid' ? `<span class="pay-d">Paid ${t.paidDate || t.date}</span>` : ''}</div>
+        <button type="button" class="rcb" data-rc="${t.id}" onclick="rcTx(event,'${t.id}')"></button>
+        <button type="button" title="Edit" aria-label="Edit">✏️</button>
+      </div></div>`;
+  };
+
+  /* receipt window: keep the buttons hidden until the receipt has loaded */
+  new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(n => {
+    if (n.id === 'rv') n.querySelectorAll('[data-a]:not([data-a=close])').forEach(b => b.hidden = true);
+  }))).observe(document.body, { childList: true });
+
+  /* installment plan: every row needs a due date */
+  const oldSave = saveTx;
+  saveTx = function (id) {
+    if (G && (!IR.length || IR.some(r => !r.d))) return toast('Every installment needs a due date');
+    return oldSave.apply(this, arguments);
+  };
+
+  /* Excel: leave canceled payments out of the TOTAL */
+  if (window.XLSX) {
+    const make = XLSX.utils.aoa_to_sheet;
+    XLSX.utils.aoa_to_sheet = (rows, ...rest) => {
+      rows.forEach(r => r.forEach(v => {
+        const m = v && /^SUM\(J5:J(\d+)\)$/.exec(v.f || '');
+        if (m) v.f = `SUMIF(I5:I${m[1]},"<>CANCELED",J5:J${m[1]})`;
+      }));
+      return make(rows, ...rest);
+    };
+  }
+})();
+</script>
 </body></html>
