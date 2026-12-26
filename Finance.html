@@ -2069,7 +2069,7 @@ function initMonths(){
 const now=cairoNow(),cy=now.getFullYear(),cm=now.getMonth();
 const ids=['monthSel','m-monthSel','ma-monthSel','mh-monthSel'];
 ids.forEach(id=>{const sel=$(id);if(!sel)return;sel.innerHTML='';
-for(let y=Math.max(cy,2026);y>=2026;y--)for(let m=11;m>=0;m--){
+for(let y=Math.max(cy+1,2027);y>=2026;y--)for(let m=11;m>=0;m--){
 const o=document.createElement('option');o.value=`${y}-${String(m+1).padStart(2,'0')}`;o.textContent=`${MN[m]} ${y}`;
 if(y===cy&&m===cm)o.selected=true;sel.appendChild(o);}
 sel.onchange=()=>{const v=sel.value;ids.forEach(sid=>{const s=$(sid);if(s&&s!==sel)s.value=v;});clearSel();render();};
