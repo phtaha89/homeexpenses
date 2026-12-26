@@ -1709,5 +1709,138 @@
   showPage = (page, init) => { open(page, init); if (page === 'settings') showKeys(); };
 })();
 </script>
+<!-- Logged-in devices: paste just above the last </body> -->
+<style>
+  #page-settings .tabs{overflow-x:auto}
+  #dev-list div{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+  #dev-list span{flex:1;min-width:0;font-size:13px;font-weight:600}
+  #dev-list small{display:block;color:var(--text-muted);font-size:11.5px;font-weight:400}
+  #dev-list button{border:1px solid var(--border);background:none;color:var(--danger);border-radius:8px;padding:6px 10px;cursor:pointer}
+</style>
+<script>
+(() => {
+  /* Card and tab */
+  const wrap = document.querySelector('#page-settings .settings-wrap');
+  const tabs = wrap.querySelector('.tabs');
+  const card = document.createElement('div');
+  card.className = 'settings-card tab-off';
+  card.innerHTML = `<h3>💻 Logged-in devices</h3>
+    <div id="dev-list"></div>
+    <button class="btn-primary" id="dev-others">Sign out all other devices</button>
+    <div class="set-msg" id="dev-msg"></div>`;
+  wrap.append(card);
+
+  const tab = document.createElement('button');
+  tab.textContent = '💻 Devices';
+  tab.setAttribute('role', 'tab');
+  tabs.append(tab);
+  tabs.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button !== tab) {
+      card.classList.add('tab-off');
+      tab.classList.remove('on');
+      return;
+    }
+    wrap.querySelectorAll('.settings-card').forEach(c => c.classList.toggle('tab-off', c !== card));
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === tab));
+    showDevices();
+  });
+
+  /* Device list */
+  const list = card.querySelector('#dev-list');
+
+  function deviceName(ua) {
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+      : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Unknown device';
+    const browser = /Edg/.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+      : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome'
+      : /Safari/.test(ua) ? 'Safari' : 'Browser';
+    return os + ' · ' + browser;
+  }
+
+  async function showDevices() {
+    const { data, error } = await sb.rpc('list_my_sessions');
+    if (error) return setMsg('dev-msg', 'err', 'Could not load devices: ' + error.message);
+
+    list.replaceChildren(...data.map(d => {
+      const row = document.createElement('div'), info = document.createElement('span'),
+        sub = document.createElement('small');
+      info.textContent = deviceName(d.user_agent || '') + (d.is_current ? ' (this device)' : '');
+      sub.textContent = 'Last active ' + new Date(d.last_active).toLocaleString('en-GB',
+        { dateStyle: 'medium', timeStyle: 'short' }) + (d.ip ? ' · ' + d.ip : '');
+      info.append(sub);
+      row.append(info);
+
+      if (!d.is_current) {
+        const btn = document.createElement('button');
+        btn.textContent = 'Sign out';
+        btn.onclick = async () => {
+          if (!confirm('Sign out this device?')) return;
+          btn.disabled = true;
+          const r = await sb.rpc('revoke_my_session', { target: d.id });
+          if (r.error) setMsg('dev-msg', 'err', r.error.message);
+          else setMsg('dev-msg', 'ok', 'Device signed out.');
+          showDevices();
+        };
+        row.append(btn);
+      }
+      return row;
+    }));
+  }
+
+  card.querySelector('#dev-others').onclick = async () => {
+    if (!confirm('Sign out all other devices?')) return;
+    const { error } = await sb.auth.signOut({ scope: 'others' });
+    setMsg('dev-msg', error ? 'err' : 'ok', error ? error.message : 'Other devices signed out.');
+    showDevices();
+  };
+
+  const open = showPage;
+  showPage = (page, init) => { open(page, init); if (page === 'settings') showDevices(); };
+
+  /* Log out now signs out this device only */
+  doLogout = async () => {
+    localStorage.setItem(LOGGED_OUT_KEY, '1');
+    unloadModules();
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (err) { console.warn(err); }
+    wipeAuthStorage();
+    showLogin();
+  };
+
+  /* A remotely signed-out device returns to the login screen */
+  async function checkSession() {
+    if (document.hidden || !document.getElementById('app').classList.contains('visible')) return;
+    const { error } = await sb.auth.getUser();
+    if (error && (error.code === 'session_not_found' || error.name === 'AuthSessionMissingError'))
+      await sb.auth.signOut({ scope: 'local' });
+  }
+  setInterval(checkSession, 60000);
+  document.addEventListener('visibilitychange', checkSession);
+})();
+</script>
+<script>
+(() => {
+  /* Enter key works on every visit to the login screen */
+  document.getElementById('login-screen').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('#inp-user, #inp-pass')) return;
+    e.stopPropagation();   // avoids a second sign-in from the old listener
+    if (!document.getElementById('btn-login').disabled) doLogin();
+  }, true);
+
+  /* After a password change, sign out all other sessions */
+  const change = changePassword;
+  changePassword = async () => {
+    const msg = document.getElementById('pw-msg');
+    msg.className = 'set-msg';
+    await change();
+    if (!msg.classList.contains('ok')) return;
+    const { error } = await sb.auth.signOut({ scope: 'others' });
+    setMsg('pw-msg', error ? 'err' : 'ok', error
+      ? 'Password updated, but other devices could not be signed out.'
+      : 'Password updated. Other devices signed out.');
+  };
+})();
+</script>
 </body>
 </html>
