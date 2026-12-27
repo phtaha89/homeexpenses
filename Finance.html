@@ -6225,5 +6225,182 @@ window.arExport=async function(){
 
 </script>
 <script>document.documentElement.classList.remove("boot")</script>
+<script>
+/* ═══ FIX: Finish this month (bell) · Stop repeating (settings) · keep my "Fixed" choice ═══ */
+(function(){
+const stored=id=>{const r=allRows.find(x=>String(x.id)===String(id));try{return JSON.parse(r.description)||{};}catch{return{};}};
+const find=id=>billRows().find(x=>String(x.id)===String(id));
+
+/* 1) "Finish month" wins over "paid", even for rechargeable items */
+const _state=window.billState;
+window.billState=function(b){
+  const s=_state(b);
+  return s==='paid'&&b.doneMonths.includes(curMonth())?'done':s;
+};
+
+/* 2) Two or more payments make a bill rechargeable for THAT month only */
+const _rows=window.billRows;
+window.billRows=function(){
+  const L=_rows.apply(this,arguments),cur=curMonth();
+  L.forEach(b=>{
+    const d=stored(b.id);
+    b.fixedAt=d.fixedAt||'';
+    b.manualVar=!!d.manualVar;                       // you picked "Usage-based" yourself
+    if(b.months>0)return;                            // installments stay fixed
+    if(isShopBill(b)&&!b.fixedAt)return;             // shopping stays rechargeable unless you set it Fixed
+    const multi=b.fixedAt!==cur&&paidTxs(b,cur).length>1;
+    b.mode=(b.manualVar||multi)?'variable':'fixed';
+  });
+  return L;
+};
+const _payload=window.billPayload;
+window.billPayload=function(b){
+  const p=_payload.apply(this,arguments),d=JSON.parse(p.description);
+  if(b.fixedAt)d.fixedAt=b.fixedAt;
+  if(b.manualVar)d.manualVar=true;
+  p.description=JSON.stringify(d);
+  return p;
+};
+
+/* 3) Edit form: the Bill type list also works for shopping items */
+let picked='',openedMode='',saving=null,touched=false;
+const _toggle=window.toggleBillFields;
+window.toggleBillFields=function(){
+  _toggle.apply(this,arguments);
+  const cat=$('bm-cat').value;
+  if(isInst(cat))return;
+  $('bm-mode-wrap').style.display='block';
+  if(!isShopBill({cat,name:$('bm-name').value}))return;
+  $('bm-mode').value=picked||'variable';
+  if(picked==='fixed'){$('bm-amt-lbl').textContent='Amount (EGP)';$('bm-mode-hint').textContent='';}
+};
+$('bm-mode').onchange=()=>{picked=$('bm-mode').value;touched=true;toggleBillFields();};
+const _open=window.openBillModal;
+window.openBillModal=function(p){
+  picked=p&&p.id?p.mode:'';touched=false;
+  _open.apply(this,arguments);
+  openedMode=$('bm-mode').value;
+};
+const _persist=window.persistBill;
+window.persistBill=function(b){
+  if(saving){
+    b.mode=saving;
+    if(saving==='fixed'||isInst(b.cat))b.manualVar=false;
+    else if(touched||!b.id)b.manualVar=true;
+    if(saving==='variable'||isInst(b.cat))b.fixedAt='';
+    else if(openedMode==='variable'||(!b.fixedAt&&isShopBill(b)))b.fixedAt=curMonth();
+  }
+  return _persist.call(this,b);
+};
+const _save=window.saveBillModal;
+window.saveBillModal=async function(){
+  saving=$('bm-mode').value;
+  try{return await _save.apply(this,arguments);}finally{saving=null;}
+};
+
+/* 4) Bell: "Finish month" button */
+const _bell=window.renderBills;
+window.renderBills=function(){
+  _bell.apply(this,arguments);
+  document.querySelectorAll('#bill-list .bi').forEach(el=>{
+    const pay=el.querySelector('.bi-btn.pay'),m=pay&&/billPay\('([^']+)'\)/.exec(pay.getAttribute('onclick')||'');
+    const b=m&&find(m[1]);if(!b)return;
+    el.querySelectorAll('.bi-link').forEach(x=>{if(x.textContent.trim()==='✓ Done')x.textContent='✓ Finish month';});
+    if(b.mode==='variable'&&billState(b)==='paid')
+      el.querySelector('.bi-st').insertAdjacentHTML('beforeend',`<button type="button" class="bi-link" onclick="event.stopPropagation();billAct('${b.id}','done')">✓ Finish month</button>`);
+  });
+};
+
+/* 5) Control Panel: "Stop repeating", also for a fixed bill already paid */
+const _sett=window.renderBillSettings;
+window.renderBillSettings=function(){
+  _sett.apply(this,arguments);
+  document.querySelectorAll('#stab-bills [data-bill]').forEach(card=>{
+    const b=find(card.dataset.bill);if(!b)return;
+    card.querySelectorAll('button').forEach(x=>{if(x.textContent.trim()==='✓ Finish')x.textContent='⛔ Stop repeating';});
+    if(b.mode!=='variable'&&billState(b)==='paid')
+      card.lastElementChild.insertAdjacentHTML('beforeend',`<button onclick="billAct('${b.id}','finish')" style="padding:5px 9px;border-radius:7px;border:1px solid var(--bal-soft);background:var(--bal-bg);color:var(--bal);font-size:10px;font-weight:700;cursor:pointer;font-family:inherit">⛔ Stop repeating</button>`);
+  });
+};
+
+/* 6) Fixed bills: latest payment on top, the one before it on the 2nd line */
+let openedAmt=0;
+const _rows2=window.billRows;
+window.billRows=function(){
+  const L=_rows2.apply(this,arguments);
+  L.forEach(b=>{
+    if(b.plan===undefined){b.plan=b.amt;b.amtAt=stored(b.id).amtAt||'';}
+    if(b.mode!=='fixed')return;
+    const t=billHist(b)[0];
+    // an amount you typed in Edit stays until a newer payment is added
+    if(t&&(!b.amtAt||Date.parse(t.created_at||t.date)>Date.parse(b.amtAt)))b.amt=txAmt(t);
+  });
+  return L;
+};
+const _payload2=window.billPayload;
+window.billPayload=function(b){
+  const p=_payload2.apply(this,arguments),d=JSON.parse(p.description);
+  if(b.amtAt)d.amtAt=b.amtAt;
+  p.description=JSON.stringify(d);
+  return p;
+};
+const _open2=window.openBillModal;
+window.openBillModal=function(){_open2.apply(this,arguments);openedAmt=+$('bm-amt').value;};
+const _persist2=window.persistBill;
+window.persistBill=function(b){
+  if(saving&&(!b.id||+$('bm-amt').value!==openedAmt))b.amtAt=new Date().toISOString();
+  return _persist2.call(this,b);
+};
+const before=b=>{
+  const t=billHist(b)[1];
+  if(t)return{v:txAmt(t),d:shortD(t.date)};
+  return b.plan!==b.amt?{v:b.plan,d:''}:null;
+};
+const line=o=>`previous ${fN(o.v)}${o.d?' · '+o.d:''}`;
+const _bell2=window.renderBills;
+window.renderBills=function(){
+  _bell2.apply(this,arguments);
+  document.querySelectorAll('#bill-list .bi').forEach(el=>{
+    const pay=el.querySelector('.bi-btn.pay'),m=pay&&/billPay\('([^']+)'\)/.exec(pay.getAttribute('onclick')||'');
+    const b=m&&find(m[1]);if(!b||b.mode!=='fixed')return;
+    let ref=el.querySelector('.bi-ref');const o=before(b);
+    if(!o){if(ref)ref.remove();return;}
+    if(!ref){ref=document.createElement('div');ref.className='bi-ref';el.querySelector('.bi-num').after(ref);}
+    const d=b.amt-o.v;
+    ref.innerHTML=`<span class="bi-ref-v">${line(o)}${d?`<span class="bi-delta ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${fN(Math.abs(d))}</span>`:''}</span>`;
+  });
+};
+const _sett2=window.renderBillSettings;
+window.renderBillSettings=function(){
+  _sett2.apply(this,arguments);
+  document.querySelectorAll('#stab-bills [data-bill]').forEach(card=>{
+    const b=find(card.dataset.bill);if(!b||b.mode!=='fixed')return;
+    const right=card.firstElementChild.lastElementChild,o=before(b);
+    const ref=[...right.children].find(x=>/^last transaction/i.test(x.textContent.trim()));
+    if(ref){if(o)ref.textContent=line(o);else ref.remove();}
+    else if(o)right.firstElementChild.insertAdjacentHTML('afterend',`<div style="font-size:9px;color:var(--muted)">${line(o)}</div>`);
+  });
+};
+
+/* 7) Payment details: show Payee and Description separately */
+const _pm=window.billPayments;
+window.billPayments=function(){
+  _pm.apply(this,arguments);
+  document.querySelectorAll('#pm-ov .pm-item').forEach(it=>{
+    const grid=it.querySelector('.pm-grid'),eb=it.querySelector('.pm-edit-w');
+    const m=eb&&/billEditTx\('([^']+)'\)/.exec(eb.getAttribute('onclick')||'');
+    if(!grid||!m||grid.dataset.pn)return;
+    const t=txs().find(x=>String(x.id)===m[1]);if(!t)return;
+    grid.dataset.pn='1';
+    const cell=[...grid.children].find(c=>c.querySelector('label').textContent==='Description');
+    const html=`<div><label>Description</label><span>${escH(t._note||'—')}</span></div>`;
+    if(cell){cell.querySelector('label').textContent='Payee';cell.insertAdjacentHTML('afterend',html);}
+    else grid.insertAdjacentHTML('beforeend',html);
+  });
+};
+
+updateBell();render();
+})();
+</script>
 </body>
 </html>
