@@ -849,5 +849,213 @@ async function rmProv(){
 }
 fetchAll();
 </script>
+<!-- AutoTrack add-on: Taha Vault lock + service receipts. Paste this whole block just above </body> -->
+<style>
+#gate{position:fixed;inset:0;z-index:500;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center}
+#rv{z-index:80}#rv img{display:block;max-width:100%;max-height:55vh;margin:0 auto;border-radius:12px}
+#rv iframe{width:100%;height:55vh;border:1px solid var(--line);border-radius:12px}
+#rv .btn{padding:9px 14px;box-shadow:none;text-decoration:none}
+.clip{margin-left:6px;cursor:pointer}
+</style>
+<script>
+(() => {
+  const TYPE = 'autotrack', MAX = 5 * 1024 * 1024;
+
+  /* ---------- only inside Taha Vault, signed in ---------- */
+  const gate = document.createElement('div');
+  gate.id = 'gate';
+  document.body.append(gate);
+  const lock = html => { gate.innerHTML = html; gate.hidden = false; gate.style.display = ''; document.querySelector('.app').style.visibility = 'hidden'; document.getElementById('bnav').style.visibility = 'hidden'; };
+  const unlock = () => { gate.style.display = 'none'; document.querySelector('.app').style.visibility = ''; document.getElementById('bnav').style.visibility = ''; };
+  const denied = (why = 'No sign-in found') => lock(`<h2>Please sign in</h2><p>Open AutoTrack from Taha Vault.</p><p class="hint">${why}</p><a class="btn" href="./" target="_top">Open Taha Vault</a>`);
+
+  let framed = false;
+  try { framed = window.top !== window.self && window.top.origin === window.origin; } catch (e) {}
+  if (!framed) { sb.from = () => { throw new Error('Open AutoTrack from Taha Vault'); }; return denied('Not inside the Vault frame'); }
+  lock('<p>Checking your sign-in…</p>');
+
+  const authStorage = {
+    getItem: k => localStorage.getItem(k) ?? sessionStorage.getItem(k),
+    setItem: (k, v) => (localStorage.getItem('taha_vault_remember') === '0' ? sessionStorage : localStorage).setItem(k, v),
+    removeItem: k => { localStorage.removeItem(k); sessionStorage.removeItem(k); }
+  };
+  const vault = supabase.createClient(sb.supabaseUrl, sb.supabaseKey, { auth: { storage: authStorage, persistSession: true, autoRefreshToken: false } });
+  sb.auth.stopAutoRefresh();
+  sb.from = t => vault.from(t); // all data now uses your signed-in session
+
+  /* ---------- receipt storage ---------- */
+  const table = () => vault.from('uploaded_images');
+  const rows = id => table().select('id,image').eq('ref_type', TYPE).eq('ref_id', String(id)).order('updated_at', { ascending: false });
+  let receipts = new Set(), draft = '';
+
+  async function getFile(id) {
+    const r = await rows(id).limit(1);
+    if (r.error) throw r.error;
+    return r.data[0]?.image || '';
+  }
+  /* insert, replace, or (with empty data) delete */
+  async function setFile(id, data) {
+    try {
+      const old = await table().select('id').eq('ref_type', TYPE).eq('ref_id', String(id));
+      if (old.error) throw old.error;
+      const ids = old.data.map(r => r.id);
+      let res = { error: null };
+      if (!data) { if (ids.length) res = await table().delete().in('id', ids).select('id'); }
+      else if (ids.length) res = await table().update({ image: data, updated_at: new Date().toISOString() }).in('id', ids).select('id');
+      else res = await table().insert({ ref_type: TYPE, ref_id: String(id), kind: 'receipt', image: data }).select('id');
+      if (res.error) throw res.error;
+      if (ids.length && !res.data.length) throw new Error('The database blocked the change');
+      data ? receipts.add(String(id)) : receipts.delete(String(id));
+      paint();
+      return true;
+    } catch (e) { toast('Could not save the file: ' + e.message, 'error'); return false; }
+  }
+  async function loadList() {
+    const found = new Set();
+    for (let f = 0; ; f += 1000) {
+      const r = await table().select('ref_id').eq('ref_type', TYPE).order('id').range(f, f + 999);
+      if (r.error) return toast('Could not load receipts: ' + r.error.message, 'error');
+      r.data.forEach(x => found.add(x.ref_id));
+      if (r.data.length < 1000) break;
+    }
+    receipts = found;
+    render();
+  }
+
+  /* images are shrunk, PDFs are kept as they are */
+  const asDataUrl = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+  async function prepare(file) {
+    if (file.type === 'application/pdf') {
+      if (file.size > MAX) throw new Error('The PDF is larger than 5 MB');
+      return asDataUrl(file);
+    }
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = Object.assign(document.createElement('canvas'), { width: img.width * k, height: img.height * k });
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .8);
+  }
+  async function rotate(url) {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.height, height: img.width });
+    const x = c.getContext('2d');
+    x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0);
+    return c.toDataURL('image/jpeg', .9);
+  }
+
+  /* ---------- preview / replace / remove ---------- */
+  async function viewer(get, set) {
+    document.getElementById('rv')?.remove();
+    const o = document.createElement('div');
+    o.className = 'bg open'; o.id = 'rv';
+    o.innerHTML = `<div class="sheet"><div class="sh"><h3>Receipt</h3><button type="button" class="ib" data-a="close" aria-label="Close">✕</button></div>
+      <div class="sb"><div class="rbody empty">Loading…</div></div>
+      <div class="sf" style="flex-wrap:wrap">
+        <button type="button" class="btn" data-a="pick" hidden>Add file</button>
+        <a class="btn g" data-a="open" target="_blank" rel="noopener" hidden>Open</a>
+        <a class="btn g" data-a="dl" hidden>Download</a>
+        <button type="button" class="btn g" data-a="rot" hidden>Rotate</button>
+        <button type="button" class="btn d" data-a="del" hidden>Remove</button>
+      </div><input type="file" accept="image/*,application/pdf" hidden></div>`;
+    document.body.append(o);
+    const q = a => o.querySelector(`[data-a="${a}"]`), input = o.querySelector('input'), body = o.querySelector('.rbody');
+    let url = '', blobUrl = '', working = true;
+    const close = () => { URL.revokeObjectURL(blobUrl); o.remove(); };
+    const show = async () => {
+      URL.revokeObjectURL(blobUrl);
+      const pdf = url.startsWith('data:application/pdf');
+      blobUrl = url ? URL.createObjectURL(await (await fetch(url)).blob()) : '';
+      body.className = url ? 'rbody' : 'rbody empty';
+      body.innerHTML = !url ? 'No receipt yet. Add an image or PDF.' : pdf
+        ? `<iframe src="${blobUrl}" title="Receipt PDF"></iframe><p class="hint">If the PDF does not show fully, tap Open.</p>`
+        : `<img src="${blobUrl}" alt="Receipt">`;
+      q('pick').textContent = url ? 'Replace' : 'Add file';
+      q('pick').hidden = false;
+      q('open').hidden = q('dl').hidden = q('del').hidden = !url;
+      q('rot').hidden = !url || pdf;
+      q('open').href = q('dl').href = blobUrl;
+      q('dl').download = pdf ? 'receipt.pdf' : 'receipt.jpg';
+    };
+    const change = async make => {
+      if (working) return;
+      working = true;
+      try { const next = await make(); if (await set(next)) { url = next; await show(); } }
+      catch (e) { toast(e.message || 'This file could not be read', 'error'); }
+      working = false;
+    };
+    o.onclick = e => { if (e.target === o) close(); };
+    q('close').onclick = close;
+    q('pick').onclick = () => input.click();
+    input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) change(() => prepare(f)); };
+    q('rot').onclick = () => change(() => rotate(url));
+    q('del').onclick = () => { if (confirm('Remove this receipt?')) change(async () => ''); };
+    try { url = await get(); await show(); working = false; }
+    catch (e) { body.textContent = 'Could not load the receipt: ' + e.message; }
+  }
+  const openSaved = id => viewer(() => getFile(id), data => setFile(id, data));
+
+  /* ---------- buttons ---------- */
+  const formBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn g sm' });
+  const formWrap = Object.assign(document.createElement('div'), { className: 'full' });
+  formWrap.innerHTML = '<label class="fl">Receipt (image or PDF)</label>';
+  formWrap.append(formBtn);
+  g('sCost').closest('div').after(formWrap);
+  const viewBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn g', style: 'margin-right:auto' });
+  document.querySelector('#viewM .sf').prepend(viewBtn);
+
+  let formId = null; // null = new record, file waits for Save
+  const has = id => receipts.has(String(id));
+  function paint() {
+    formBtn.textContent = (formId ? has(formId) : draft) ? '📎 View or replace receipt' : '📎 Add receipt';
+    viewBtn.textContent = has(viewId) ? '📎 Receipt' : '📎 Add receipt';
+    document.querySelectorAll('.row[onclick^="viewSvc("]').forEach(row => {
+      const id = row.getAttribute('onclick').split("'")[1], old = row.querySelector('.clip');
+      if (!has(id)) return old?.remove();
+      if (old) return;
+      const s = Object.assign(document.createElement('span'), { className: 'clip', textContent: '📎', title: 'View receipt' });
+      s.onclick = e => { e.stopPropagation(); openSaved(id); };
+      row.querySelector('.m strong').append(s);
+    });
+  }
+  formBtn.onclick = () => formId ? openSaved(formId)
+    : viewer(async () => draft, async data => { draft = data; paint(); return true; });
+  viewBtn.onclick = () => openSaved(viewId);
+
+  /* ---------- hook into the existing app ---------- */
+  const _blank = blankSvc, _edit = openEditSvc, _view = viewSvc, _render = render, _list = renderList;
+  blankSvc = () => { _blank(); formId = null; draft = ''; paint(); };
+  openEditSvc = id => { _edit(id); formId = id; draft = ''; paint(); };
+  viewSvc = id => { _view(id); paint(); };
+  render = () => { _render(); paint(); };
+  renderList = () => { _list(); paint(); };
+
+  const _save = saveSvc;
+  saveSvc = async () => {
+    const before = new Set(services.map(s => s.id)), file = draft, isNew = !formId;
+    await _save();
+    if (g('svcM').classList.contains('open') || !isNew || !file) return;
+    const added = services.find(s => !before.has(s.id));
+    if (added && await setFile(added.id, file)) { draft = ''; toast('Record and receipt saved'); }
+  };
+  const dropMissing = async before => {
+    const now = new Set(services.map(s => s.id));
+    for (const id of before) if (!now.has(id) && has(id)) await setFile(id, '');
+  };
+  const _delSvc = delSvc, _delCar = delCar;
+  delSvc = async () => { const b = services.map(s => s.id); await _delSvc(); await dropMissing(b); };
+  delCar = async () => { const b = services.map(s => s.id); await _delCar(); await dropMissing(b); };
+
+  /* ---------- start ---------- */
+  vault.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { document.getElementById('rv')?.remove(); denied(); } });
+  vault.auth.getSession().then(async ({ data }) => {
+    if (!data.session) return denied();
+    unlock();
+    await fetchAll(true);
+    await loadList();
+  });
+})();
+</script>
 </body>
 </html>
