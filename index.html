@@ -1969,6 +1969,133 @@
     .cards-grid:hover .app-card.sel:not(:hover)::after{top:-15px}
   }
 </style>
+<!-- Taha Vault update: paste just above the LAST </body> in your main page -->
+<style>
+  /* Bell counter */
+  #top-nav #bell b{background:#14532d;color:#fff}
+
+  /* Slim date tag, PC and mobile */
+  #daybox{float:right;display:inline-flex;align-items:center;gap:8px;width:fit-content;margin:0 0 10px 12px;padding:3px 12px 3px 3px;border-radius:8px;background:var(--surface);border:1px solid var(--border);box-shadow:none}
+  #daybox b,#daybox span{display:block;white-space:nowrap;font-size:12px;letter-spacing:0;text-transform:none;line-height:20px}
+  #daybox b{color:#fff;background:#17233f;border-radius:6px;padding:0 9px}
+  #daybox span{color:var(--text);font-weight:500}
+  #daybox time{display:none}
+  @media(max-width:600px){#daybox{float:none;margin:0 0 10px}}
+
+  /* Show password */
+  .pw-wrap{position:relative}
+  .field .pw-wrap input{padding-right:46px!important}
+  .pw-eye{display:grid;place-items:center;color:var(--text-muted);position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;background:none;cursor:pointer}
+
+  /* Top bar is filled with the colour of the open page */
+  #top-nav{background:var(--page,#1e3a6e);border-bottom:0;transition:background .25s}
+  #top-nav .top-page-title{color:#fff}
+  #top-nav #nav-trigger,#top-nav .top-page-icon,#top-nav #bell{background-color:rgba(255,255,255,.2);border-color:transparent}
+  #top-nav #nav-trigger span{background:#fff}
+  body:not(.has-photo) #top-nav .top-user-indicator{background:rgba(255,255,255,.2);color:#fff}
+
+  /* Slimmer top bar */
+  :root{--nav-height:40px}
+  @media(max-width:600px){:root{--nav-height:36px}}
+  #top-nav #nav-trigger,#top-nav .top-page-icon,#top-nav #bell,#top-nav .top-user-indicator,.has-photo #top-nav .top-user-indicator{width:28px;height:28px}
+  #top-nav .top-page-icon{font-size:14px}
+  #top-nav .top-page-title{font-size:13.5px}
+  @media(max-width:600px){#top-nav #nav-trigger,#top-nav .top-page-icon,#top-nav #bell,#top-nav .top-user-indicator,.has-photo #top-nav .top-user-indicator{width:26px;height:26px}}
+
+  /* Intro: a vault door that unlocks and swings open */
+  #intro{background:transparent}
+  #intro.fade-out{display:flex!important;animation:none;pointer-events:none}
+  .tv-vault{--d:min(78vw,52vh,360px);position:absolute;left:50%;top:50%;width:var(--d);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--d)/-2);perspective:1400px}
+  .tv-frame,.tv-door{position:absolute;inset:0;border-radius:50%}
+  .tv-frame{box-shadow:inset 0 0 0 3px #8fa3c4,inset 0 14px 30px rgba(0,0,0,.6),0 0 0 10px #56688a,0 0 0 16px #2b3a58,0 0 0 200vmax #14213d}
+  .tv-door{transform-origin:0 50%;filter:drop-shadow(0 18px 20px rgba(0,0,0,.45))}
+  .tv-door svg{width:100%;height:100%;overflow:visible}
+  .tv-wheel{transform-origin:100px 100px;animation:tvDial 1.3s .1s cubic-bezier(.65,0,.35,1) both}
+  .tv-bolt{transition:transform .3s cubic-bezier(.7,0,.3,1) .15s}
+  .tv-led{fill:#ef4444;transition:fill .2s .3s}
+  .tv-text{position:absolute;left:0;right:0;top:calc(50% + min(39vw,26vh,180px) + 30px);text-align:center;color:#fff;font:800 30px 'Sora',sans-serif;transition:opacity .4s}
+  .tv-text small{display:block;margin-top:6px;font:400 13px Inter,sans-serif;opacity:.6}
+  .fade-out .tv-wheel{animation:tvSpin .45s ease-in-out forwards}
+  .fade-out .tv-bolt{transform:translateY(17px)}
+  .fade-out .tv-led{fill:#22c55e}
+  .fade-out .tv-door{animation:tvSwing 1s .4s cubic-bezier(.6,0,.35,1) forwards}
+  .fade-out .tv-frame{animation:tvZoom .7s 1.1s cubic-bezier(.6,0,.8,.4) forwards}
+  .fade-out .tv-text{opacity:0}
+  @keyframes tvDial{30%{transform:rotate(150deg)}65%{transform:rotate(-90deg)}100%{transform:rotate(30deg)}}
+  @keyframes tvSpin{from{transform:rotate(30deg)}to{transform:rotate(390deg)}}
+  @keyframes tvSwing{70%{opacity:1}to{transform:rotateY(-105deg);opacity:0}}
+  @keyframes tvZoom{to{transform:scale(9)}}
+
+  #top-nav{box-shadow:inset 0 -2px 0 #c9a45c,0 3px 10px rgba(17,26,46,.18)}
+  #page-settings .tabs button.on,#page-settings .btn-primary{background:var(--page);color:#fff}
+  @media(max-width:600px){#page-settings .tabs button{font-size:10.5px}}
+
+  .dv{display:flex;align-items:center;gap:12px;padding:12px;margin-top:8px;border:1px solid var(--border);border-radius:14px;background:var(--surface2)}
+  .dv.me{border-color:#19b5a0;background:var(--teal-soft)}
+  .dv i{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:11px;background:#1b2230;color:#e6c77f}
+  .dv section{flex:1;min-width:0}
+  .dv b{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px}
+  .dv mark{background:#0e7f70;color:#fff;border-radius:99px;padding:1px 8px;font-size:10px}
+  .dv em,.dv small{display:block;font-style:normal;font-size:12px}
+  .dv small{color:var(--text-muted);font-size:11px}
+  .dv button{flex:none;border:1px solid #f0c4c4;background:#fff;color:var(--danger);border-radius:9px;padding:6px 10px;font-size:12px;cursor:pointer}
+  #dev-others{justify-content:center;margin-top:12px}
+
+  /* Home cards as white file folders */
+  .cards-grid{flex:none;isolation:isolate;gap:34px 16px;padding:18px 0 0}
+  .cards-grid .app-card{--c:#2b4f9e;overflow:visible;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;align-content:start;padding:18px 16px;border:1px solid var(--border);border-top:4px solid var(--c);border-radius:0 14px 14px 14px;background:#fff;box-shadow:0 8px 20px rgba(28,35,51,.09)}
+  .cards-grid .app-card::before{content:'';position:absolute;left:-1px;bottom:100%;margin-bottom:3px;width:42%;height:16px;background:var(--c);border-radius:9px 16px 0 0}
+  .cards-grid .app-card::after{content:'';position:absolute;z-index:-1;top:-13px;left:46%;right:10px;height:16px;background:#bfe3ff;border:1px solid #9fd0f5;border-bottom:0;border-radius:6px 6px 0 0;transition:top .2s}
+  .cards-grid .app-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg)}
+  .cards-grid .app-card:hover::after{top:-18px}
+  .cards-grid .app-card:active{transform:scale(.97)}
+  .cards-grid .app-card h3{color:var(--text)}
+  .cards-grid .app-card p{grid-column:1/-1}
+  .cards-grid .car{--c:#12665c}.cards-grid .school{--c:#94404a}.cards-grid .notes{--c:#57428a}.cards-grid .rates{--c:#8a6a24}
+
+  /* Date under the Dashboard label */
+  #page-home #daybox{float:none;display:flex;width:fit-content;margin:0 0 12px}
+
+  /* Paper shows only on the selected folder, in a darker baby blue */
+  .cards-grid .app-card::after{top:0;opacity:0;background:#74bdf2;border-color:#4fa6e3;transition:top .25s,opacity .25s}
+  .cards-grid .app-card.sel::after,.cards-grid .app-card:hover::after,.cards-grid .app-card:active::after{top:-11px;opacity:1}
+  .cards-grid:hover .app-card.sel:not(:hover)::after{top:0;opacity:0}
+  @media(hover:none){.cards-grid:hover .app-card.sel:not(:hover)::after{top:-11px;opacity:1}}
+
+  /* Keep cards still so the paper stays behind them */
+  .cards-grid .app-card,.cards-grid .app-card:hover,.cards-grid .app-card:active{transform:none}
+
+  /* Phone: list view. PC keeps the grid */
+  @media(max-width:600px){
+    #page-home .dashboard-container{padding:16px 14px}
+    #page-home .welcome-section{margin-bottom:16px}
+    .cards-grid{grid-template-columns:1fr;gap:22px}
+    .cards-grid .app-card{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;width:100%;height:auto;min-height:0;padding:10px 14px;text-align:left}
+    .cards-grid .app-card>div{font-size:22px!important;line-height:1}
+    .cards-grid .app-card::before{height:12px}
+    .cards-grid .app-card h3{font-size:15px}
+    .cards-grid .app-card p{display:none}
+    .cards-grid .app-card::after{left:48%}
+    .app-footer{margin-top:28px}
+  }
+
+  /* Phone: taller file folders with labelled tabs and descriptions */
+  @media(max-width:600px){
+    .cards-grid{gap:36px}
+    .cards-grid .app-card{display:grid;grid-template-columns:54px minmax(0,1fr) 30px;grid-template-rows:auto auto;align-content:center;column-gap:12px;row-gap:4px;min-height:104px;padding:16px 12px;background:linear-gradient(105deg,color-mix(in srgb,var(--c) 11%,#fff),#fff 62%)}
+    .cards-grid .app-card>div{grid-column:1;grid-row:1/3;align-self:center;width:54px;height:54px;display:grid;place-items:center;font-size:27px!important;background:#fff;border-radius:16px;box-shadow:0 5px 12px color-mix(in srgb,var(--c) 28%,transparent)}
+    .cards-grid .app-card h3{grid-column:2;align-self:end;font-size:15.5px}
+    .cards-grid .app-card p{display:block;grid-column:2;font-size:12px!important;line-height:1.45}
+    .cards-grid .app-card h3::after{content:'›';position:absolute;right:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font:600 20px/25px Inter,sans-serif;text-align:center}
+    .cards-grid .app-card::before{content:'Money';width:auto;min-width:36%;height:20px;padding:0 26px 0 14px;color:#fff;font:600 11px/22px Inter,sans-serif}
+    .cards-grid .car::before{content:'My car'}
+    .cards-grid .school::before{content:'Kids’ school'}
+    .cards-grid .notes::before{content:'Ideas'}
+    .cards-grid .rates::before{content:'Market'}
+    .cards-grid .app-card.sel::after,.cards-grid .app-card:active::after,.cards-grid .app-card:hover::after{top:-15px}
+    .cards-grid:hover .app-card.sel:not(:hover)::after{top:-15px}
+  }
+</style>
 <script>
 (() => {
   const wrap = document.querySelector('#page-settings .settings-wrap');
@@ -2103,14 +2230,16 @@
   showPage = (page, init) => { go(page, init); select(page); };
 
   /* Shorter intro wait: 3.2s becomes 1.5s */
+  const seen = sessionStorage.getItem('tv_seen') === '1';
+  sessionStorage.setItem('tv_seen', '1');
   const timer = window.setTimeout;
   window.setTimeout = (fn, ms, ...args) => {
     if (ms !== 3200) return timer(fn, ms, ...args);
     return timer(() => {
-      window.setTimeout = (f, m, ...a) => timer(f, m === 800 ? 350 : m, ...a);
+      window.setTimeout = (f, m, ...a) => timer(f, m === 800 ? (seen ? 0 : 350) : m, ...a);
       fn();
       window.setTimeout = timer;
-    }, 1500);
+    }, seen ? 0 : 1500);
   };
 
   /* Same vault door logo in the side menu and login card */
@@ -2128,9 +2257,42 @@
     </svg>`;
   });
 
+  /* Back gesture: page -> folders, twice on folders -> exit */
+  const toast = make('div', { textContent: 'Swipe back again to close' });
+  toast.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9999;background:#17233f;color:#fff;padding:10px 18px;border-radius:99px;font-size:13px;white-space:nowrap;display:none';
+  document.body.append(toast);
+  const onHome = () => document.getElementById('page-home').classList.contains('active');
+  const inApp = () => document.getElementById('app').classList.contains('visible');
+  let goingBack = false, hide;
+  const arm = () => {   // browsers only keep history entries added after a touch
+    if (!inApp()) return;
+    if (!history.state?.tv) history.pushState({ tv: 'home' }, '');
+    if (!onHome() && history.state.tv !== 'page') history.pushState({ tv: 'page' }, '');
+  };
+  document.addEventListener('click', arm, true);
+  document.addEventListener('touchend', arm, true);
+  const nav = showPage;
+  showPage = (page, init) => {
+    nav(page, init);
+    if (init || goingBack) return;
+    if (page !== 'home') arm();
+    else if (history.state?.tv === 'page') history.back();
+  };
+  window.addEventListener('popstate', e => {
+    if (!inApp()) return;
+    closeNav(); closeUserMenu();
+    if (!onHome()) { goingBack = true; showPage('home'); goingBack = false; }
+    if (!e.state?.tv) {
+      toast.style.display = 'block';
+      clearTimeout(hide);
+      hide = setTimeout(() => toast.style.display = 'none', 2000);
+    }
+  });
+
   /* 7. Vault door intro */
   const intro = document.getElementById('intro');
   if (!intro) return;
+  if (seen) { intro.remove(); return; }
   const ring = (step, draw) => Array.from({ length: 360 / step }, (_, n) => `<g transform="rotate(${n * step} 100 100)">${draw}</g>`).join('');
   intro.innerHTML = `<div class="tv-vault">
     <div class="tv-frame"></div>
