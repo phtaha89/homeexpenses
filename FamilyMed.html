@@ -1993,8 +1993,10 @@
   });
 })();
 </script>
+<script>
 /* FamilyMed add-ons. Load after the existing scripts, just before </body>. */
 (() => {
+  window.lucide = window.lucide || { createIcons() {} };  // keep working if the icon library fails
   const $ = id => document.getElementById(id);
   const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
   const field = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white';
@@ -2246,5 +2248,6 @@
   }, { passive: true });
   addEventListener('touchend', () => { tip.hidden = true; if (y !== null && pull > 110) location.reload(); y = null; });
 })();
+</script>
 </body>
 </html>
