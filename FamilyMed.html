@@ -1591,7 +1591,7 @@
   const lock = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fm-lock', textContent: 'Loading your medical vault…' }));
 
   /* ---------- Supabase: reuse the Taha Vault login ---------- */
-  const TABLE = 'familymed_records', KINDS = { member: 'members', provider: 'directory', visit: 'visits' };
+  const FILES = 'uploaded_images', TABLE = 'familymed_records', KINDS = { member: 'members', provider: 'directory', visit: 'visits' };
   let sb, uid, chain = Promise.resolve();
   const snap = new Map();
   const noData = o => JSON.stringify(o, (k, v) => k === 'data' ? undefined : v);
@@ -1601,26 +1601,35 @@
   const ok = r => { if (r.error) throw r.error; return r.data; };
 
   async function load() {
-    let last = '';                       // keyset paging: no 1000-row ceiling
-    for (;;) {
-      const rows = ok(await sb.from(TABLE).select('id,kind,data').gt('id', last).order('id').limit(500));
-      if (!rows.length) break;
-      rows.forEach(r => {
-        if (r.kind === 'file') return snap.set(r.id, 'file');
-        db[KINDS[r.kind]].push(r.data); snap.set(r.id, noData(r.data));
-      });
-      last = rows.at(-1).id;
+    const pages = async query => {       // keyset paging: no 1000-row ceiling
+      const out = [];
+      for (let last = null;;) {
+        let q = query(); if (last) q = q.gt('id', last);
+        const rows = ok(await q.order('id').limit(500));
+        if (!rows.length) return out;
+        out.push(...rows); last = rows.at(-1).id;
+      }
+    };
+    (await pages(() => sb.from(FILES).select('id,ref_id').eq('ref_type', 'familymed'))).forEach(r => snap.set(r.ref_id, 'file'));
+    for (const r of await pages(() => sb.from(TABLE).select('id,kind,data'))) {
+      if (r.kind !== 'file') { db[KINDS[r.kind]].push(r.data); snap.set(r.id, noData(r.data)); continue; }
+      if (!snap.has(r.id)) {             // move a file saved by the earlier version
+        const old = ok(await sb.from(TABLE).select('file_data').eq('id', r.id).single());
+        await putFile(r.id, old.file_data);
+      }
+      ok(await sb.from(TABLE).delete().in('id', [r.id]));
     }
+  }
+  async function putFile(fid, image) {
+    ok(await sb.from(FILES).insert({ ref_type: 'familymed', ref_id: fid, kind: 'attachment', image, user_id: uid }));
+    snap.set(fid, 'file');
   }
 
   async function flush() {
     const live = new Set(), changed = [];
-    for (const v of db.visits) for (const f of files(v)) {
+    for (const [owner, f] of allFiles()) {
       live.add(f.fid);
-      if (f.data && !snap.has(f.fid)) {   // one file per request
-        ok(await sb.from(TABLE).upsert({ user_id: uid, id: f.fid, kind: 'file', data: { visitId: v.id }, file_data: f.data }));
-        snap.set(f.fid, 'file');
-      }
+      if (f.data && !snap.has(f.fid)) await putFile(f.fid, f.data);   // one file per request
     }
     for (const [kind, key] of Object.entries(KINDS)) for (const o of db[key]) {
       live.add(o.id);
@@ -1633,23 +1642,27 @@
       part.forEach(c => snap.set(c.row.id, c.json));
     }
     const gone = [...snap.keys()].filter(id => !live.has(id));
-    for (let i = 0; i < gone.length; i += 100) {
-      const part = gone.slice(i, i + 100);
-      ok(await sb.from(TABLE).delete().in('id', part));
-      part.forEach(id => snap.delete(id));
+    for (const isFile of [false, true]) {
+      const ids = gone.filter(id => (snap.get(id) === 'file') === isFile);
+      for (let i = 0; i < ids.length; i += 100) {
+        const part = ids.slice(i, i + 100);
+        ok(isFile ? await sb.from(FILES).delete().eq('ref_type', 'familymed').in('ref_id', part)
+          : await sb.from(TABLE).delete().in('id', part));
+        part.forEach(id => snap.delete(id));
+      }
     }
   }
 
   saveDB = () => {
     Object.values(KINDS).forEach(k => db[k] = db[k].map(clean));
-    db.visits.forEach(v => files(v).forEach(f => f.fid ||= 'f_' + crypto.randomUUID()));
+    allFiles().forEach(([, f]) => (f.fid ||= 'f_' + crypto.randomUUID()));
     chain = chain.then(flush).catch(e => showToast('Not synced: ' + e.message, 'error'));
   };
 
   const view = openViewerWithFile;
   openViewerWithFile = async (file, label) => {
     try {
-      if (!file.data) file.data = ok(await sb.from(TABLE).select('file_data').eq('id', file.fid).single()).file_data;
+      if (!file.data) file.data = ok(await sb.from(FILES).select('image').eq('ref_type', 'familymed').eq('ref_id', file.fid).limit(1).single()).image;
       view(file, label);
     } catch (e) { showToast('Could not open file: ' + e.message, 'error'); }
   };
@@ -1734,6 +1747,8 @@
         members.map(m => [m.name, m.relation, m.dob, m.blood, m.allergies, m.conditions, m.insurance, of(m).length, of(m).reduce((s, v) => s + getVisitTotal(v), 0)]), [8]);
       members.forEach(m => sheet(wb, m.name, ['Date','Doctor','Specialty','Cause','Diagnosis','Coverage','Doctor fee','Pharmacy','Lab','Scan','Total','Files'],
         of(m).map(v => [v.date, getDoctor(v.doctorId).name, v.specialty, v.cause, v.diagnosis, getProgramLabel(v), v.fees.doctor, v.fees.pharmacy, v.fees.lab, v.fees.scan, getVisitTotal(v), countVisitFiles(v)]), [6, 7, 8, 9, 10]));
+      sheet(wb, 'Insurance', ['Member', 'Program', 'Insurance ID', ...COV.map(c => c[1])],
+        members.flatMap(m => (m.plans || []).map(x => { const c = db.directory.find(d => d.id === x.programId); return c && [m.name, c.name, x.number, ...COV.map(k => c.cov?.[k[0]] || '')]; }).filter(Boolean)));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));
       a.download = `FamilyMed_${pick === 'all' ? 'All' : members[0].name}_${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -1765,6 +1780,198 @@
     lock.innerHTML = '<div>Please sign in from Taha Vault to continue.<br><br><a href="./" target="_top" class="bg-brand-600 text-white px-4 py-2 rounded-xl inline-block">Open Taha Vault</a></div>';
     document.body.append(lock);
   }
+
+  /* ---------- Insurance programs: own page, separate from providers ---------- */
+  document.querySelector('.dir-pill[onclick*="Contract"]').remove();
+  const dirView = $('view-directory');
+  dirView.querySelector('p').textContent = 'Doctors, hospitals, pharmacies, labs and scan centers.';
+  dirView.querySelector('button').lastChild.textContent = ' Add provider';
+  dirView.insertAdjacentHTML('afterend', `<section id="view-insurance" class="tab-view hidden space-y-6">
+    <div class="flex items-center justify-between gap-3"><h2 class="text-2xl font-bold">Insurance programs</h2>
+    <button onclick="openDirectoryModal(null,'Contract')" class="bg-brand-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold">Add program</button></div>
+    <div id="insurance-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div></section>`);
+  $('nav-directory').insertAdjacentHTML('afterend', '<button onclick="switchTab(\'insurance\')" id="nav-insurance" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600"><i data-lucide="shield-check" class="w-5 h-5"></i> Insurance Programs</button>');
+  head.lastElementChild.insertAdjacentHTML('afterbegin', '<button onclick="switchTab(\'insurance\')" data-tab="insurance" class="mob-nav-btn text-slate-400 flex flex-col items-center text-[10px] font-medium"><i data-lucide="shield-check" class="w-5 h-5"></i>Insurance</button>');
+
+  const providers = renderDirectory;
+  renderDirectory = () => {
+    const every = db.directory;
+    db.directory = every.filter(d => d.category !== 'Contract');
+    providers();
+    db.directory = every;
+    const list = every.filter(d => d.category === 'Contract');
+    $('insurance-grid').innerHTML = list.map(c => {
+      const used = db.visits.filter(v => v.contractId === c.id);
+      return `<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-1 text-sm">
+        <h3 class="font-bold">${c.name}</h3><p class="text-slate-500">${[c.specialty, c.phone, c.address, c.notes].filter(Boolean).join('<br>')}</p>
+        <p class="font-semibold">Visits: ${used.length}, total ${formatMoney(used.reduce((t, v) => t + getVisitTotal(v), 0))}</p>
+        <div class="flex gap-4 pt-2 font-semibold"><button onclick="openDirectoryModal('${c.id}')" class="text-brand-600">Edit</button><button onclick="deleteDirectoryItem('${c.id}')" class="text-rose-600">Delete</button></div></div>`;
+    }).join('') || '<p class="text-slate-400">No programs yet. Select Add program.</p>';
+  };
+
+  /* provider form: pick the specialty from a list; programs keep a free text field */
+  const text = $('dir-specialty'), cat = $('dir-category');
+  const pick = Object.assign(document.createElement('select'), { id: 'dir-spec-pick', className: text.className });
+  text.after(pick);
+  pick.onchange = () => text.value = pick.value;
+  function shapeForm() {
+    const program = cat.value === 'Contract', value = text.value;
+    cat.parentElement.hidden = program;
+    [...cat.options].forEach(o => o.hidden = o.disabled = !program && o.value === 'Contract');
+    text.hidden = !program; pick.hidden = program;
+    text.previousElementSibling.textContent = program ? 'Coverage, e.g. co-pay 20%' : 'Specialty';
+    const names = [...new Set([...SPECS, ...db.visits.map(v => v.specialty), ...(value && !program ? [value] : [])])];
+    fill(pick, names.map(n => [n, n]), 'specialty');
+    pick.prepend(new Option('Choose a specialty', ''));
+    pick.value = program ? '' : value;
+  }
+  const openDir = openDirectoryModal;
+  openDirectoryModal = (id = null, type) => {
+    openDir(id);
+    if (type) cat.value = type;
+    shapeForm();
+    $('modal-dir-title').textContent = (id ? 'Edit ' : 'Add ') + (cat.value === 'Contract' ? 'insurance program' : 'provider');
+  };
+  openQuickProgramModal = () => { openDirectoryModal(null, 'Contract'); $('dir-quick-return').value = '1'; };
+
+  /* every visit chooses its own coverage, whoever the doctor is */
+  const programs = populateProgramSelect;
+  populateProgramSelect = selected => {
+    programs(selected);
+    [...$('visit-program-id').options].forEach(o => o.text = o.value === 'cash' ? 'Outside insurance (paid in full)' : 'Through ' + o.text);
+  };
+
+  /* ---------- Coverage details, insurance cards, member programs ---------- */
+  const COV = [['doctor', 'Doctor visit'], ['pharmacy', 'Pharmacy'], ['lab', 'Labs'], ['scan', 'Scans'], ['hospital', 'Hospitalization']];
+  const allFiles = () => [...db.visits.flatMap(v => files(v).map(f => [v.id, f])),
+    ...db.directory.filter(d => d.card).map(d => [d.id, d.card]),
+    ...db.members.flatMap(m => (m.plans || []).filter(x => x.card).map(x => [m.id, x.card]))];
+  const programList = () => db.directory.filter(d => d.category === 'Contract');
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  const field = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm';
+
+  async function readCard(file) {
+    let data, type = file.type, name = file.name;
+    if (type.startsWith('image/')) {          // shrink phone photos
+      const img = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = make('canvas', { width: img.width * k, height: img.height * k });
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      data = c.toDataURL('image/jpeg', .85); type = 'image/jpeg'; name = name.replace(/\.\w+$/, '') + '.jpg';
+    } else {
+      if (file.size > 2.5 * 1024 * 1024) throw new Error('The PDF is over 2.5 MB');
+      data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+    }
+    return { name, type, data };
+  }
+  function cardBox(owner) {                  // edits owner.card
+    const box = make('div', { className: 'flex flex-wrap items-center gap-3 text-xs' });
+    const draw = () => {
+      const input = make('input', { type: 'file', accept: 'image/*,.pdf', className: 'text-xs w-full' });
+      input.onchange = async () => {
+        try { owner.card = await readCard(input.files[0]); draw(); }
+        catch (e) { showToast('Could not add the card: ' + e.message, 'error'); }
+      };
+      box.replaceChildren(input);
+      if (!owner.card) return;
+      box.append(make('span', { textContent: owner.card.name }),
+        make('button', { type: 'button', textContent: '👁 Preview', className: 'font-semibold text-brand-600', onclick: () => openViewerWithFile(owner.card, 'Insurance card') }),
+        make('button', { type: 'button', textContent: 'Remove', className: 'font-semibold text-rose-600', onclick: () => { delete owner.card; draw(); } }));
+    };
+    draw();
+    return box;
+  }
+
+  /* program form */
+  const covBox = make('div', { className: 'space-y-2' });
+  $('form-directory').lastElementChild.before(covBox);
+  let draft = {};
+  const openProgram = openDirectoryModal;
+  openDirectoryModal = (id = null, type) => {
+    openProgram(id, type);
+    const d = db.directory.find(x => x.id === id);
+    draft = { card: d?.card };
+    covBox.hidden = $('dir-category').value !== 'Contract';
+    covBox.replaceChildren(make('b', { textContent: 'Coverage details', className: 'text-sm' }),
+      ...COV.map(([k, label]) => {
+        const l = make('label', { textContent: label, className: 'block text-xs font-semibold text-slate-600' });
+        l.append(make('input', { id: 'cov-' + k, value: d?.cov?.[k] || '', placeholder: 'e.g. 80%, limit 5,000 EGP', className: field }));
+        return l;
+      }), make('b', { textContent: 'ID card or policy (photo or PDF)', className: 'block text-sm pt-2' }), cardBox(draft));
+  };
+  const saveProgram = saveDirectoryItem;
+  saveDirectoryItem = e => {
+    const id = $('dir-id').value, program = $('dir-category').value === 'Contract';
+    const cov = program && Object.fromEntries(COV.map(([k]) => [k, $('cov-' + k).value.trim()]));
+    saveProgram(e);
+    if (!program) return;
+    Object.assign(db.directory.find(x => x.id === id) || db.directory.at(-1), { cov, card: draft.card });
+    saveDB(); renderAll();
+  };
+
+  /* member form: choose one or more programs, each with its own ID and card */
+  const note = $('member-insurance');
+  note.previousElementSibling.textContent = 'Insurance notes';
+  const planBox = make('div');
+  note.parentElement.before(planBox);
+  let plans = [];
+  const openMember = openMemberModal;
+  openMemberModal = (id = null) => {
+    openMember(id);
+    const m = db.members.find(x => x.id === id);
+    plans = (m?.plans || []).map(x => ({ ...x }));
+    note.value = m?.insuranceNote ?? m?.insurance ?? '';
+    const drop = make('details', { className: 'border border-slate-200 rounded-xl p-3' }), head = make('summary', { className: 'text-sm cursor-pointer' });
+    const rows = make('div', { className: 'space-y-3' });
+    const draw = () => {
+      plans = plans.filter(x => programList().some(c => c.id === x.programId));
+      head.textContent = plans.length ? plans.length + ' selected' : 'Choose insurance programs';
+      rows.replaceChildren(...plans.map(x => {
+        const row = make('div', { className: 'bg-slate-50 rounded-xl p-3 space-y-2' });
+        const number = make('input', { value: x.number || '', placeholder: 'Insurance ID number', className: field, oninput: () => x.number = number.value });
+        row.append(make('b', { textContent: programList().find(c => c.id === x.programId).name, className: 'text-sm' }), number, cardBox(x));
+        return row;
+      }));
+    };
+    drop.append(head, ...programList().map(c => {
+      const label = make('label', { className: 'flex gap-2 py-2 text-sm' });
+      const tick = make('input', { type: 'checkbox', checked: plans.some(x => x.programId === c.id) });
+      tick.onchange = () => { plans = tick.checked ? [...plans, { programId: c.id }] : plans.filter(x => x.programId !== c.id); draw(); };
+      label.append(tick, c.name);
+      return label;
+    }));
+    if (!programList().length) drop.append(make('p', { textContent: 'Add a program on the Insurance page first.', className: 'text-xs text-slate-500 pt-2' }));
+    planBox.replaceChildren(make('span', { textContent: 'Insurance programs', className: 'block text-xs font-semibold text-slate-600 mb-1' }), drop, make('div', { className: 'h-2' }), rows);
+    draw();
+  };
+  const saveProfile = saveMember;
+  saveMember = e => {
+    const id = $('member-id').value, text = note.value.trim();
+    saveProfile(e);
+    const m = db.members.find(x => x.id === id) || db.members.at(-1);
+    m.plans = plans; m.insuranceNote = text;
+    m.insurance = plans.map(x => programList().find(c => c.id === x.programId).name + (x.number ? ' #' + x.number : '')).join(', ') || text;
+    saveDB(); renderAll();
+  };
+
+  /* show coverage and card on the Insurance page and in the visit form */
+  const covText = c => COV.filter(([k]) => c.cov?.[k]).map(([k, label]) => label + ': ' + c.cov[k]);
+  const listed = renderDirectory;
+  renderDirectory = () => {
+    listed();
+    programList().forEach((c, i) => {
+      const card = $('insurance-grid').children[i];
+      const info = make('div', { className: 'text-slate-600' });
+      covText(c).forEach(t => info.append(make('div', { textContent: t })));
+      if (c.card) info.append(make('button', { textContent: '👁 Preview card', className: 'font-semibold text-brand-600 pt-1', onclick: () => openViewerWithFile(c.card, 'Insurance card') }));
+      card.lastElementChild.before(info);
+    });
+  };
+  const hint = make('p', { className: 'text-xs text-emerald-900' });
+  $('visit-program-id').after(hint);
+  const showCover = () => { const c = programList().find(x => x.id === $('visit-program-id').value); hint.textContent = c ? covText(c).join(', ') : ''; };
+  $('visit-program-id').addEventListener('change', showCover);
+  const openCovered = openVisitModal;
+  openVisitModal = id => { openCovered(id); showCover(); };
 
   /* ---------- Start ---------- */
   window.addEventListener('DOMContentLoaded', async () => {
