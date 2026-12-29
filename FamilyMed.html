@@ -1993,5 +1993,258 @@
   });
 })();
 </script>
+/* FamilyMed add-ons. Load after the existing scripts, just before </body>. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  const field = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white';
+  const btn = 'px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold';
+  const programs = () => db.directory.filter(d => d.category === 'Contract');
+  const pharmacies = () => db.directory.filter(d => d.category === 'Pharmacy');
+  const isFollow = v => v.type === 'follow';
+  const expText = d => !d ? '' : (d < new Date().toLocaleDateString('en-CA') ? 'Expired ' : 'Expires ') + d;
+
+  document.querySelector('#view-dashboard .bg-emerald-500')?.parentElement.parentElement.remove();
+
+  /* ---------- Visit form: كشف / متابعة, pharmacy, results ---------- */
+  $('visit-specialty').closest('.grid').insertAdjacentHTML('afterend', `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <label class="text-xs font-semibold">Visit type<select id="visit-type" class="${field}"><option value="check">كشف (first visit)</option><option value="follow">متابعة (follow-up)</option></select></label>
+    <label class="text-xs font-semibold" id="parent-wrap">Follow-up to<select id="visit-parent" class="${field}"></select></label>
+    <label class="text-xs font-semibold">Pharmacy (medicine bought from)<select id="visit-pharmacy" class="${field}"></select></label>
+    <label class="text-xs font-semibold">Lab / scan result<textarea id="visit-results" rows="1" class="${field}"></textarea></label></div>`);
+
+  function parents(selected) {
+    const member = $('visit-member').value, own = $('visit-id').value;
+    const list = db.visits.filter(v => v.memberId === member && !isFollow(v) && v.id !== own).sort((a, b) => b.date.localeCompare(a.date));
+    $('visit-parent').replaceChildren(...list.map(v => new Option(`${v.date} - ${getDoctor(v.doctorId).name} - ${v.cause}`, v.id)));
+    const match = list.find(v => v.id === selected) || list.find(v => v.doctorId === $('visit-doctor').value) || list[0];
+    if (match) $('visit-parent').value = match.id;
+    $('parent-wrap').hidden = $('visit-type').value !== 'follow';
+  }
+  ['visit-type', 'visit-member', 'visit-doctor'].forEach(id => $(id).addEventListener('change', () => parents()));
+
+  const openVisit = openVisitModal;
+  openVisitModal = id => {
+    openVisit(id);
+    const v = db.visits.find(x => x.id === id);
+    $('visit-pharmacy').replaceChildren(new Option('None / not set', ''), ...pharmacies().map(p => new Option(p.name, p.id)));
+    $('visit-pharmacy').value = v?.pharmacyId || '';
+    $('visit-type').value = v?.type || 'check';
+    $('visit-results').value = v?.results || '';
+    parents(v?.parentId);
+  };
+  const saveV = saveVisit;
+  saveVisit = e => {
+    const id = $('visit-id').value, type = $('visit-type').value;
+    const extra = { type, parentId: type === 'follow' ? $('visit-parent').value : '', pharmacyId: $('visit-pharmacy').value, results: $('visit-results').value.trim() };
+    saveV(e);
+    Object.assign(db.visits.find(v => v.id === id) || db.visits.at(-1), extra);
+    saveDB(); renderAll();
+  };
+
+  const report = openVisitReport;
+  openVisitReport = id => {
+    report(id);
+    const v = db.visits.find(x => x.id === id), p = db.directory.find(d => d.id === v?.pharmacyId);
+    if (!v) return;
+    const box = el('div', { className: 'p-4 rounded-xl border border-slate-200 text-sm space-y-1' });
+    [['Visit type', isFollow(v) ? 'متابعة' : 'كشف'], ['Pharmacy', p ? p.name : 'Not set'], ['Lab / scan result', v.results]]
+      .forEach(([k, t]) => t && box.append(el('div', { textContent: `${k}: ${t}` })));
+    $('report-body').children[2].before(box);
+  };
+
+  /* ---------- Timeline: one thread per illness, from كشف through every متابعة ---------- */
+  function events(v) {
+    const filesOf = keys => keys.flatMap(k => getFileArray(v.files, k).map((f, i) =>
+      `<button class="${btn}" onclick="previewFile('${v.id}','${k}',${i},'${FILE_LABELS[k]}')">${FILE_LABELS[k]} ${i + 1}</button>`));
+    const row = (icon, title, text, keys) => `<div class="border-l-2 border-brand-100 pl-3 pb-3"><p class="text-xs font-bold">${icon} ${title} <span class="font-normal text-slate-400">${v.date}</span></p>
+      <p class="text-xs text-slate-600">${text}</p><div class="flex flex-wrap gap-1 mt-1">${filesOf(keys).join('')}</div></div>`;
+    const has = (fee, keys) => v.fees?.[fee] > 0 || keys.some(k => getFileArray(v.files, k).length);
+    let out = row('🩺', isFollow(v) ? 'متابعة' : 'كشف', `${v.cause}<br>${v.diagnosis}`, ['docReceipt']);
+    if (has('lab', ['labFile', 'labReceipt']) || v.results) out += row('🧪', 'Lab / result', `${v.results || 'No result written'} (${formatMoney(v.fees?.lab)})`, ['labFile', 'labReceipt']);
+    if (has('scan', ['scanFile', 'scanReceipt'])) out += row('🩻', 'Scan', formatMoney(v.fees.scan), ['scanFile', 'scanReceipt']);
+    if (has('pharmacy', ['rx', 'pharmReceipt']) || v.pharmacyId) out += row('💊', 'Pharmacy', `${db.directory.find(d => d.id === v.pharmacyId)?.name || 'Pharmacy not set'} (${formatMoney(v.fees?.pharmacy)})`, ['rx', 'pharmReceipt']);
+    return out + `<button class="text-xs text-brand-600 mb-3" onclick="openVisitReport('${v.id}')">Open full report</button>`;
+  }
+  const banner = renderTimeline;
+  renderTimeline = () => {
+    banner();
+    const mine = db.visits.filter(v => v.memberId === $('timeline-member-select').value).sort((a, b) => a.date.localeCompare(b.date));
+    const roots = mine.filter(v => !isFollow(v) || !mine.some(x => x.id === v.parentId));
+    $('timeline-container').innerHTML = roots.reverse().map(r => {
+      const thread = [r, ...mine.filter(v => isFollow(v) && v.parentId === r.id)];
+      return `<details class="bg-white rounded-2xl border border-slate-200 p-4"><summary class="cursor-pointer">
+        <b class="text-sm">${r.cause}</b><br><span class="text-xs text-slate-500">${getDoctor(r.doctorId).name}, ${r.specialty}<br>
+        ${r.date} to ${thread.at(-1).date}, ${thread.length - 1} follow-up(s), ${formatMoney(thread.reduce((s, v) => s + getVisitTotal(v), 0))}</span></summary>
+        <div class="mt-3">${thread.map(events).join('')}</div>
+        <button class="${btn}" onclick="addFollowUp('${r.id}')">Add متابعة</button></details>`;
+    }).join('') || '<p class="text-slate-400 text-sm">No visits yet for this member.</p>';
+  };
+  window.addFollowUp = id => {
+    const r = db.visits.find(v => v.id === id);
+    openVisitModal();
+    $('visit-member').value = r.memberId; $('visit-doctor').value = r.doctorId;
+    $('visit-specialty').value = r.specialty; $('visit-type').value = 'follow';
+    parents(id);
+  };
+
+  /* ---------- Member cards: insurance card preview and expiry ---------- */
+  const cards = renderMembers;
+  renderMembers = () => {
+    cards();
+    db.members.forEach((m, i) => {
+      const tl = $('members-grid').children[i]?.querySelector('[onclick^="jumpToTimeline"]');
+      if (!tl) return;
+      (m.plans || []).forEach(x => {
+        const c = programs().find(p => p.id === x.programId), card = x.card || c?.card;
+        if (!c) return;
+        const b = el('button', { className: btn, textContent: `🪪 ${c.name} ${expText(x.expiry)}`, disabled: !card });
+        if (card) b.onclick = () => openViewerWithFile(card, 'Insurance card');
+        tl.before(b);
+      });
+      tl.parentElement.classList.add('flex-wrap', 'justify-end');
+      tl.remove();
+    });
+  };
+
+  /* member form: expiry date inside each selected program */
+  let expiry = {};
+  new MutationObserver(() => $('form-member').querySelectorAll('.bg-slate-50.rounded-xl').forEach(row => {
+    const name = row.querySelector('b')?.textContent;
+    if (!name || row.querySelector('.exp')) return;
+    const l = el('label', { className: 'exp block text-xs font-semibold', textContent: 'Card expiry date' });
+    const input = el('input', { type: 'date', className: field, value: expiry[name] || '' });
+    input.onchange = () => expiry[name] = input.value;
+    l.append(input); row.append(l);
+  })).observe($('form-member'), { childList: true, subtree: true });
+  const openM = openMemberModal;
+  openMemberModal = id => {
+    const m = db.members.find(x => x.id === id);
+    expiry = Object.fromEntries((m?.plans || []).map(x => [programs().find(p => p.id === x.programId)?.name, x.expiry]));
+    openM(id);
+  };
+  const saveM = saveMember;
+  saveMember = e => {
+    const id = $('member-id').value, dates = { ...expiry };
+    saveM(e);
+    const m = db.members.find(x => x.id === id) || db.members.at(-1);
+    (m.plans || []).forEach(x => x.expiry = dates[programs().find(p => p.id === x.programId)?.name] || '');
+    saveDB(); renderAll();
+  };
+
+  /* ---------- Provider location + program members ---------- */
+  const locBox = el('div', { className: 'space-y-2' }), memBox = el('div', { className: 'space-y-2' });
+  const mapInput = el('input', { className: field, placeholder: 'Paste Google Maps link (optional)' });
+  const here = el('button', { type: 'button', className: btn, textContent: '📍 Check in: use my location' });
+  here.onclick = () => {
+    if (!navigator.geolocation) return showToast('Location is not available on this device', 'error');
+    navigator.geolocation.getCurrentPosition(async ({ coords: { latitude: a, longitude: o } }) => {
+      mapInput.value = `https://maps.google.com/?q=${a},${o}`;
+      try {
+        const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${a}&lon=${o}&accept-language=${navigator.language}`)).json();
+        $('dir-address').value = r.display_name || `${a}, ${o}`;
+      } catch { $('dir-address').value = `${a}, ${o}`; showToast('Location saved, address lookup failed', 'error'); }
+    }, () => showToast('Allow location access and try again', 'error'), { enableHighAccuracy: true, timeout: 15000 });
+  };
+  locBox.append(mapInput, here);
+  $('dir-address').after(locBox);
+  $('form-directory').lastElementChild.before(memBox);
+
+  function readCard(file) {
+    return new Promise(async (res, rej) => {
+      try {
+        if (file.type.startsWith('image/')) {
+          const img = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const c = el('canvas', { width: img.width * k, height: img.height * k });
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          return res({ name: file.name.replace(/\.\w+$/, '') + '.jpg', type: 'image/jpeg', data: c.toDataURL('image/jpeg', .85) });
+        }
+        if (file.size > 2.5 * 1024 * 1024) throw new Error('PDF is over 2.5 MB');
+        const r = new FileReader();
+        r.onload = () => res({ name: file.name, type: file.type, data: r.result }); r.onerror = rej; r.readAsDataURL(file);
+      } catch (e) { rej(e); }
+    });
+  }
+
+  let covered = [], reading = Promise.resolve();
+  const openD = openDirectoryModal;
+  openDirectoryModal = (id = null, type) => {
+    openD(id, type);
+    const isProgram = $('dir-category').value === 'Contract';
+    mapInput.value = db.directory.find(d => d.id === id)?.map || '';
+    locBox.hidden = isProgram; memBox.hidden = !isProgram;
+    memBox.replaceChildren(el('b', { className: 'text-sm', textContent: 'Who is covered? Tick one or more members' }));
+    covered = db.members.map(m => {
+      const old = (m.plans || []).find(x => x.programId === id);
+      const s = { id: m.id, on: !!old, number: old?.number || '', expiry: old?.expiry || '', card: old?.card };
+      const tick = el('input', { type: 'checkbox', checked: s.on }), label = el('label', { className: 'flex gap-2 text-sm' });
+      const more = el('div', { className: 'bg-slate-50 rounded-xl p-3 space-y-2', hidden: !s.on });
+      const num = el('input', { className: field, placeholder: 'Insurance ID number', value: s.number, oninput: () => s.number = num.value });
+      const date = el('input', { type: 'date', className: field, value: s.expiry, onchange: () => s.expiry = date.value });
+      const file = el('input', { type: 'file', accept: 'image/*,.pdf', className: 'text-xs w-full' });
+      file.onchange = () => reading = readCard(file.files[0]).then(c => s.card = c).catch(e => showToast(e.message, 'error'));
+      tick.onchange = () => { s.on = tick.checked; more.hidden = !s.on; };
+      label.append(tick, m.name);
+      more.append(num, el('p', { className: 'text-xs', textContent: 'Expiry date' }), date,
+        el('p', { className: 'text-xs', textContent: s.card ? 'ID card saved. Choose a file to replace it.' : 'ID card photo or PDF' }), file);
+      memBox.append(label, more);
+      return s;
+    });
+  };
+  openQuickProgramModal = () => { openDirectoryModal(null, 'Contract'); $('dir-quick-return').value = '1'; };
+  const saveD = saveDirectoryItem;
+  saveDirectoryItem = async e => {
+    e.preventDefault();
+    await reading;
+    const id = $('dir-id').value, program = $('dir-category').value === 'Contract', map = mapInput.value.trim(), list = covered;
+    saveD(e);
+    const item = db.directory.find(d => d.id === id) || db.directory.at(-1);
+    if (!program) item.map = /^https?:\/\//.test(map) ? map : '';
+    else list.forEach(s => {
+      const m = db.members.find(x => x.id === s.id);
+      const had = (m.plans || []).some(x => x.programId === item.id);
+      if (!s.on && !had) return;
+      m.plans = (m.plans || []).filter(x => x.programId !== item.id);
+      if (s.on) m.plans.push({ programId: item.id, number: s.number, expiry: s.expiry, ...(s.card && { card: s.card }) });
+      m.insurance = m.plans.map(x => programs().find(p => p.id === x.programId)?.name + (x.number ? ' #' + x.number : '')).join(', ') || m.insuranceNote || '';
+    });
+    saveDB(); renderAll();
+  };
+
+  /* ---------- Provider cards: call, WhatsApp, map ---------- */
+  const dir = renderDirectory;
+  renderDirectory = () => {
+    dir();
+    db.directory.filter(d => d.category !== 'Contract' && (dirFilter === 'All' || d.category === dirFilter)).forEach((d, i) => {
+      const card = $('directory-grid').children[i];
+      if (!card) return;
+      const bar = el('div', { className: 'flex flex-wrap gap-2 pt-3' });
+      const link = (text, href) => bar.append(el('a', { textContent: text, href, target: href.startsWith('tel:') ? '_self' : '_blank', rel: 'noopener', className: btn }));
+      let n = (d.phone || '').replace(/\D/g, '');
+      if (n) link('📞 Call', 'tel:' + d.phone);
+      if (n.startsWith('01') && n.length === 11) n = '2' + n;
+      if (n.startsWith('00')) n = n.slice(2);
+      if (n.length >= 11) link('💬 WhatsApp', 'https://wa.me/' + n);
+      if (d.map || d.address) link('📍 Open in Maps', d.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d.address));
+      const address = card.querySelector('[data-lucide="map-pin"], .lucide-map-pin')?.nextElementSibling;
+      if (address) address.replaceChildren(el('a', { textContent: d.address, href: d.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d.address), target: '_blank', className: 'underline text-brand-600' }));
+      card.firstElementChild.append(bar);
+    });
+  };
+
+  /* ---------- Pull to refresh (mobile) ---------- */
+  document.body.style.overscrollBehaviorY = document.documentElement.style.overscrollBehaviorY = 'contain';
+  const tip = el('div', { className: 'fixed top-2 left-1/2 -translate-x-1/2 z-[90] bg-slate-900 text-white text-xs px-3 py-2 rounded-full', hidden: true });
+  document.body.append(tip);
+  let y = null, pull = 0;
+  addEventListener('touchstart', e => { pull = 0; y = scrollY <= 0 && !document.querySelector('[id^="modal-"]:not(.hidden)') ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y === null) return;
+    pull = e.touches[0].clientY - y;
+    tip.hidden = pull < 30;
+    tip.textContent = pull > 110 ? 'Release to refresh' : 'Pull to refresh';
+  }, { passive: true });
+  addEventListener('touchend', () => { tip.hidden = true; if (y !== null && pull > 110) location.reload(); y = null; });
+})();
 </body>
 </html>
