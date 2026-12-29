@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FamilyMed Vault — Family Medical Data & Expense Manager</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.460.0"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar for smooth app feel */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Timeline connector line */
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            top: 24px;
+            bottom: -16px;
+            left: 19px;
+            width: 2px;
+            background-color: #e2e8f0;
+            z-index: 0;
+        }
+        .timeline-item:last-child .timeline-line::before {
+            display: none;
+        }
+
+        /* Print styles for One-Page Visit Report */
+        @media print {
+            body * { visibility: hidden; }
+            #modal-report, #modal-report * { visibility: visible; }
+            #modal-report {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white;
+                padding: 0;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased flex flex-col md:flex-row min-h-screen overflow-x-hidden">
+
+    <!-- ==================== MOBILE HEADER ==================== -->
+    <header class="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-sm">
+        <div class="flex items-center gap-2.5">
+            <div class="bg-brand-600 text-white p-2 rounded-xl shadow-sm">
+                <i data-lucide="heart-pulse" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-slate-900 leading-tight text-base">FamilyMed</h1>
+                <p class="text-[11px] text-slate-500">Medical Vault</p>
+            </div>
+        </div>
+        <button onclick="openVisitModal()" class="bg-brand-600 hover:bg-brand-700 text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Add Visit
+        </button>
+    </header>
+
+    <!-- ==================== DESKTOP SIDEBAR ==================== -->
+    <aside class="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 min-h-screen sticky top-0 h-screen z-20">
+        <div class="p-6 border-b border-slate-100 flex items-center gap-3">
+            <div class="bg-brand-600 text-white p-2.5 rounded-2xl shadow-md shadow-brand-500/20">
+                <i data-lucide="heart-pulse" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-slate-900 text-lg leading-tight">FamilyMed</h1>
+                <p class="text-xs text-slate-500 font-medium">Pro Health Vault</p>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-brand-700 bg-brand-50">
+                <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Overview
+            </button>
+            <button onclick="switchTab('members')" id="nav-members" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                <i data-lucide="users" class="w-5 h-5"></i> Family Profiles
+            </button>
+            <button onclick="switchTab('transactions')" id="nav-transactions" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                <i data-lucide="receipt" class="w-5 h-5"></i> Visits & Fees
+            </button>
+            <button onclick="switchTab('timeline')" id="nav-timeline" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                <i data-lucide="history" class="w-5 h-5"></i> Medical Timeline
+            </button>
+            <button onclick="switchTab('directory')" id="nav-directory" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                <i data-lucide="building-2" class="w-5 h-5"></i> Medical Directory
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-slate-100 space-y-2">
+            <button onclick="openVisitModal()" class="w-full bg-brand-600 hover:bg-brand-700 text-white py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i> New Medical Visit
+            </button>
+            <div class="flex gap-2 pt-1">
+                <button onclick="exportData()" title="Backup all data as JSON" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Backup
+                </button>
+                <label title="Restore data from JSON backup" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Restore
+                    <input type="file" accept=".json" class="hidden" onchange="importData(event)">
+                </label>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <main class="flex-1 pb-24 md:pb-8 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto w-full">
+
+        <!-- Toast Notification Container -->
+        <div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 pointer-events-none"></div>
+
+        <!-- ========== 1. DASHBOARD VIEW ========== -->
+        <section id="view-dashboard" class="tab-view space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Family Health Overview</h2>
+                    <p class="text-sm text-slate-500">Track medical history, prescriptions, receipts, and expenses in one place.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Local Vault Active
+                    </span>
+                </div>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="dashboard-stats"></div>
+
+            <!-- Quick Actions & Recent Activity -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-semibold text-slate-900">Recent Medical Visits</h3>
+                        <button onclick="switchTab('transactions')" class="text-xs font-semibold text-brand-600 hover:underline">View All</button>
+                    </div>
+                    <div id="dashboard-recent-visits" class="space-y-3"></div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-semibold text-slate-900">Expenses by Member</h3>
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-slate-400"></i>
+                    </div>
+                    <div id="dashboard-member-expenses" class="space-y-4 flex-1"></div>
+                    <div class="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center text-sm font-bold text-slate-900">
+                        <span>Total Family Spend</span>
+                        <span id="dashboard-total-spend" class="text-brand-600">0 EGP</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== 2. FAMILY PROFILES VIEW ========== -->
+        <section id="view-members" class="tab-view hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Family Profiles</h2>
+                    <p class="text-sm text-slate-500">Manage full medical details, blood types, allergies, and chronic conditions.</p>
+                </div>
+                <button onclick="openMemberModal()" class="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i> Add Member
+                </button>
+            </div>
+            <div id="members-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        </section>
+
+        <!-- ========== 3. TRANSACTIONS (VISITS & FEES) VIEW ========== -->
+        <section id="view-transactions" class="tab-view hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Medical Visits & Transactions</h2>
+                    <p class="text-sm text-slate-500">All doctor visits, diagnoses, receipts, prescriptions, labs, and scans.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="bg-white border border-slate-200 rounded-xl p-1 flex">
+                        <button onclick="setTxViewMode('cards')" id="btn-view-cards" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-900 flex items-center gap-1.5 transition">
+                            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Cards
+                        </button>
+                        <button onclick="setTxViewMode('table')" id="btn-view-table" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition">
+                            <i data-lucide="table" class="w-3.5 h-3.5"></i> Table
+                        </button>
+                    </div>
+                    <button onclick="openVisitModal()" class="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> New Visit
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filters & Summary Bar -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+                <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="tx-search" oninput="renderTransactions()" placeholder="Search diagnosis, cause, doctor..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <select id="tx-filter-member" onchange="renderTransactions()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="all">All Members</option>
+                    </select>
+                    <select id="tx-filter-specialty" onchange="renderTransactions()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="all">All Specialties</option>
+                    </select>
+                </div>
+                <div class="bg-brand-50 border border-brand-100 rounded-xl px-4 py-2 flex items-center justify-between sm:justify-end gap-4">
+                    <span class="text-xs font-medium text-brand-700">Filtered Total:</span>
+                    <span id="tx-filtered-total" class="text-base font-bold text-brand-900">0 EGP</span>
+                </div>
+            </div>
+
+            <!-- Cards Container -->
+            <div id="tx-cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+            <!-- Table Container -->
+            <div id="tx-table-container" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-semibold">
+                                <th class="py-3.5 px-4">Date</th>
+                                <th class="py-3.5 px-4">Member / Coverage</th>
+                                <th class="py-3.5 px-4">Doctor / Specialty</th>
+                                <th class="py-3.5 px-4">Cause & Diagnosis</th>
+                                <th class="py-3.5 px-4">Attachments</th>
+                                <th class="py-3.5 px-4 text-right">Total Fees</th>
+                                <th class="py-3.5 px-4 text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tx-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== 4. MEDICAL TIMELINE VIEW ========== -->
+        <section id="view-timeline" class="tab-view hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Medical History Timeline</h2>
+                    <p class="text-sm text-slate-500">Chronological health journey for each family member.</p>
+                </div>
+                <select id="timeline-member-select" onchange="renderTimeline()" class="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+            </div>
+
+            <div id="timeline-member-banner" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"></div>
+            <div id="timeline-container" class="space-y-4 pl-2"></div>
+        </section>
+
+        <!-- ========== 5. MEDICAL DIRECTORY INDEX VIEW ========== -->
+        <section id="view-directory" class="tab-view hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Medical Directory Index</h2>
+                    <p class="text-sm text-slate-500">Doctors, Hospitals, Pharmacies, Labs, Scan Centers & Insurance/Programs.</p>
+                </div>
+                <button onclick="openDirectoryModal()" class="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Add Provider / Program
+                </button>
+            </div>
+
+            <!-- Category Filter Pills -->
+            <div class="flex flex-wrap gap-2" id="dir-category-filters">
+                <button onclick="setDirFilter('All')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-slate-900 text-white transition">All</button>
+                <button onclick="setDirFilter('Doctor')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Doctors</button>
+                <button onclick="setDirFilter('Hospital')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Hospitals</button>
+                <button onclick="setDirFilter('Pharmacy')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Pharmacies</button>
+                <button onclick="setDirFilter('Lab')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Labs</button>
+                <button onclick="setDirFilter('Scan Center')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Scan Centers</button>
+                <button onclick="setDirFilter('Contract')" class="dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Insurance / Programs</button>
+            </div>
+
+            <div id="directory-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+    </main>
+
+    <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-2 py-2 flex justify-around items-center z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.03)]">
+        <button onclick="switchTab('dashboard')" class="mob-nav-btn flex flex-col items-center p-1.5 text-brand-600" data-tab="dashboard">
+            <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium mt-0.5">Home</span>
+        </button>
+        <button onclick="switchTab('members')" class="mob-nav-btn flex flex-col items-center p-1.5 text-slate-400" data-tab="members">
+            <i data-lucide="users" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium mt-0.5">Family</span>
+        </button>
+        <button onclick="switchTab('transactions')" class="mob-nav-btn flex flex-col items-center p-1.5 text-slate-400" data-tab="transactions">
+            <i data-lucide="receipt" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium mt-0.5">Visits</span>
+        </button>
+        <button onclick="switchTab('timeline')" class="mob-nav-btn flex flex-col items-center p-1.5 text-slate-400" data-tab="timeline">
+            <i data-lucide="history" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium mt-0.5">Timeline</span>
+        </button>
+        <button onclick="switchTab('directory')" class="mob-nav-btn flex flex-col items-center p-1.5 text-slate-400" data-tab="directory">
+            <i data-lucide="building-2" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium mt-0.5">Index</span>
+        </button>
+    </nav>
+
+    <!-- ==================== MODAL: ADD / EDIT MEMBER ==================== -->
+    <div id="modal-member" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+                <h3 class="font-bold text-lg text-slate-900" id="modal-member-title">Add Family Member</h3>
+                <button onclick="closeModal('modal-member')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="form-member" onsubmit="saveMember(event)" class="p-5 space-y-4">
+                <input type="hidden" id="member-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                        <input type="text" id="member-name" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Relation *</label>
+                        <select id="member-relation" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="Father">Father</option>
+                            <option value="Mother">Mother</option>
+                            <option value="Son">Son</option>
+                            <option value="Daughter">Daughter</option>
+                            <option value="Grandparent">Grandparent</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Date of Birth *</label>
+                        <input type="date" id="member-dob" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Blood Type</label>
+                        <select id="member-blood" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="Unknown">Unknown</option>
+                            <option value="A+">A+</option><option value="A-">A-</option>
+                            <option value="B+">B+</option><option value="B-">B-</option>
+                            <option value="AB+">AB+</option><option value="AB-">AB-</option>
+                            <option value="O+">O+</option><option value="O-">O-</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone / Emergency Contact</label>
+                    <input type="text" id="member-phone" placeholder="e.g., +20 100 000 0000" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Allergies</label>
+                    <input type="text" id="member-allergies" placeholder="e.g., Penicillin, Peanuts, None" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Chronic Conditions / Regular Meds</label>
+                    <textarea id="member-conditions" rows="2" placeholder="e.g., Asthma, Hypertension..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Insurance ID / Notes</label>
+                    <input type="text" id="member-insurance" placeholder="e.g., MetLife #123456" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-member')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">Save Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: ADD / EDIT VISIT (TRANSACTION) ==================== -->
+    <div id="modal-visit" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-900" id="modal-visit-title">New Medical Visit / Service</h3>
+                    <p class="text-xs text-slate-500">Record diagnosis, fees, coverage program, and attach multiple files.</p>
+                </div>
+                <button onclick="closeModal('modal-visit')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="form-visit" onsubmit="saveVisit(event)" class="p-5 space-y-5">
+                <input type="hidden" id="visit-id">
+
+                <!-- Basic Info -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Family Member *</label>
+                        <select id="visit-member" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Visit Date *</label>
+                        <input type="date" id="visit-date" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Doctor / Provider *</label>
+                        <select id="visit-doctor" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Specialty *</label>
+                        <select id="visit-specialty" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="Pediatrics">Pediatrics</option>
+                            <option value="Internal Medicine">Internal Medicine</option>
+                            <option value="Cardiology">Cardiology</option>
+                            <option value="Dentistry">Dentistry</option>
+                            <option value="Dermatology">Dermatology</option>
+                            <option value="ENT">ENT (Ear, Nose & Throat)</option>
+                            <option value="Ophthalmology">Ophthalmology</option>
+                            <option value="Orthopedics">Orthopedics</option>
+                            <option value="OB/GYN">OB/GYN</option>
+                            <option value="Neurology">Neurology</option>
+                            <option value="Lab / Diagnostics">Lab / Diagnostics</option>
+                            <option value="Radiology / Scan">Radiology / Scan</option>
+                            <option value="General Checkup">General Checkup</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Medical Details -->
+                <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cause of Doctor Visit / Symptoms *</label>
+                        <input type="text" id="visit-cause" required placeholder="e.g., Persistent fever for 3 days, routine checkup..." class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Doctor Diagnosis & Notes *</label>
+                        <textarea id="visit-diagnosis" required rows="2" placeholder="e.g., Acute Tonsillitis — prescribed antibiotics for 7 days..." class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"></textarea>
+                    </div>
+                </div>
+
+                <!-- Payment / Coverage Program -->
+                <div class="bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-emerald-900">Coverage / Payment Program</label>
+                        <button type="button" onclick="openQuickProgramModal()" class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg shadow-sm transition">+ Add New Program</button>
+                    </div>
+                    <select id="visit-program-id" class="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                </div>
+
+                <!-- Fees Breakdown -->
+                <div class="bg-brand-50/50 p-4 rounded-xl border border-brand-100">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-brand-800">Fees Breakdown (EGP)</h4>
+                        <span class="text-sm font-bold text-brand-900">Total: <span id="visit-total-preview">0</span> EGP</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-600 mb-1">Doctor Fee</label>
+                            <input type="number" min="0" step="any" id="fee-doctor" value="0" oninput="calcVisitTotal()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-600 mb-1">Pharmacy / Rx</label>
+                            <input type="number" min="0" step="any" id="fee-pharmacy" value="0" oninput="calcVisitTotal()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-600 mb-1">Lab Tests</label>
+                            <input type="number" min="0" step="any" id="fee-lab" value="0" oninput="calcVisitTotal()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-600 mb-1">Scans / X-Ray</label>
+                            <input type="number" min="0" step="any" id="fee-scan" value="0" oninput="calcVisitTotal()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Document Uploads (PDF or Images) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600">Upload Documents (Multi-Upload • PDF or Images)</h4>
+                        <span class="text-[11px] text-slate-400">Preview or remove any file</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Prescription (Rx)</label>
+                            <input type="file" id="file-rx" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'rx')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-rx" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Doctor Receipt(s)</label>
+                            <input type="file" id="file-docReceipt" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'docReceipt')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-docReceipt" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Pharmacy Receipt(s)</label>
+                            <input type="file" id="file-pharmReceipt" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'pharmReceipt')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-pharmReceipt" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Lab Report File(s)</label>
+                            <input type="file" id="file-labFile" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'labFile')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-labFile" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Lab Receipt(s)</label>
+                            <input type="file" id="file-labReceipt" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'labReceipt')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-labReceipt" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Scan Report / Image(s)</label>
+                            <input type="file" id="file-scanFile" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'scanFile')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-scanFile" class="mt-2 space-y-1"></div>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 transition sm:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Scan Receipt(s)</label>
+                            <input type="file" id="file-scanReceipt" multiple accept="image/*,.pdf" onchange="handleFileInput(event, 'scanReceipt')" class="text-xs w-full text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-700">
+                            <div id="status-scanReceipt" class="mt-2 space-y-1"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-visit')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                    <button type="submit" class="px-6 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">Save Medical Record</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: ADD / EDIT DIRECTORY PROVIDER ==================== -->
+    <div id="modal-directory" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[55] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="font-bold text-lg text-slate-900" id="modal-dir-title">Add to Medical Index</h3>
+                <button onclick="closeModal('modal-directory')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="form-directory" onsubmit="saveDirectoryItem(event)" class="p-5 space-y-4">
+                <input type="hidden" id="dir-id">
+                <input type="hidden" id="dir-quick-return" value="0">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Provider / Program Name *</label>
+                    <input type="text" id="dir-name" required placeholder="e.g., Dr. Ahmed Hassan / MetLife / AXA" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Category *</label>
+                        <select id="dir-category" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="Doctor">Doctor</option>
+                            <option value="Hospital">Hospital</option>
+                            <option value="Pharmacy">Pharmacy</option>
+                            <option value="Lab">Lab</option>
+                            <option value="Scan Center">Scan Center</option>
+                            <option value="Contract">Insurance / Medical Program</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Specialty / Type</label>
+                        <input type="text" id="dir-specialty" placeholder="e.g., Pediatrics / Co-pay 20%" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number</label>
+                    <input type="text" id="dir-phone" placeholder="e.g., 19014 or 010..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Address / Branch / Policy</label>
+                    <input type="text" id="dir-address" placeholder="e.g., Haram St, Giza" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                    <textarea id="dir-notes" rows="2" placeholder="Working hours, coverage details..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"></textarea>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-directory')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: FULL VISIT REPORT (ONE-PAGE PRINTABLE) ==================== -->
+    <div id="modal-report" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto flex flex-col">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10 no-print">
+                <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-5 h-5 text-brand-600"></i> Full Medical Visit Report
+                </h3>
+                <div class="flex items-center gap-2">
+                    <button onclick="window.print()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                        <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print / PDF
+                    </button>
+                    <button id="report-edit-btn" class="bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                        <i data-lucide="edit-2" class="w-3.5 h-3.5"></i> Edit
+                    </button>
+                    <button onclick="closeModal('modal-report')" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div id="report-body" class="p-6 space-y-6"></div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: DOCUMENT PREVIEWER ==================== -->
+    <div id="modal-viewer" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[70] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 class="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2" id="viewer-title">
+                    <i data-lucide="file-text" class="w-4 h-4 text-brand-600"></i> Document Preview
+                </h3>
+                <div class="flex items-center gap-2">
+                    <a id="viewer-download" href="#" download="document" class="bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
+                    </a>
+                    <button onclick="closeModal('modal-viewer')" class="text-slate-500 hover:text-slate-800 p-1.5 rounded-lg bg-slate-200/70"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center min-h-[400px]" id="viewer-content"></div>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        const STORAGE_KEY = 'family_med_vault_v1';
+
+        const defaultData = {
+            members: [
+                { id: 'm1', name: 'Ahmed Mansour', relation: 'Father', dob: '1986-04-12', blood: 'O+', phone: '+20 100 234 5678', allergies: 'Penicillin', conditions: 'Mild Hypertension', insurance: 'MetLife #ML-9821' },
+                { id: 'm2', name: 'Sara El-Sayed', relation: 'Mother', dob: '1990-08-25', blood: 'A+', phone: '+20 111 876 5432', allergies: 'None', conditions: 'Vitamin D Deficiency', insurance: 'MetLife #ML-9822' },
+                { id: 'm3', name: 'Omar Ahmed', relation: 'Son', dob: '2019-02-14', blood: 'O+', phone: '', allergies: 'Peanuts', conditions: 'None', insurance: 'MetLife #ML-9823' }
+            ],
+            directory: [
+                { id: 'd1', name: 'Dr. Tarek Abdelrahman', category: 'Doctor', specialty: 'Pediatrics', phone: '01023334455', address: 'Pyramids Gardens, Gate 1', notes: 'Sun-Thu 6 PM - 10 PM' },
+                { id: 'd2', name: 'Dr. Hany Shaker', category: 'Doctor', specialty: 'Internal Medicine', phone: '01299887766', address: 'Dokki Square', notes: 'Call ahead for booking' },
+                { id: 'd3', name: 'Dar Al Fouad Hospital', category: 'Hospital', specialty: 'Multi-specialty', phone: '16370', address: '6th of October City', notes: '24/7 Emergency' },
+                { id: 'd4', name: 'El-Ezaby Pharmacy', category: 'Pharmacy', specialty: '24h Pharmacy', phone: '19600', address: 'Haram St Branch', notes: 'Insurance accepted' },
+                { id: 'd5', name: 'Al-Mokhtabar Lab', category: 'Lab', specialty: 'Medical Lab', phone: '19014', address: 'Pyramids Gardens', notes: 'Home visit available' },
+                { id: 'd6', name: 'Alfa Scan Center', category: 'Scan Center', specialty: 'Radiology / MRI', phone: '16171', address: 'Mohandessin', notes: 'Online results portal' },
+                { id: 'c1', name: 'MetLife Insurance', category: 'Contract', specialty: 'Medical Network', phone: '19627', address: 'Corporate Policy', notes: 'Co-pay 20%' }
+            ],
+            visits: [
+                {
+                    id: 'v1', memberId: 'm3', date: '2026-12-10', doctorId: 'd1', specialty: 'Pediatrics',
+                    contractType: 'Contract', contractId: 'c1',
+                    cause: 'High fever & sore throat for 2 days',
+                    diagnosis: 'Acute Tonsillitis. Prescribed antibiotic syrup & antipyretic for 7 days.',
+                    fees: { doctor: 400, pharmacy: 280, lab: 350, scan: 0 },
+                    files: {}
+                },
+                {
+                    id: 'v2', memberId: 'm1', date: '2026-11-22', doctorId: 'd2', specialty: 'Internal Medicine',
+                    contractType: 'Cash', contractId: '',
+                    cause: 'Routine blood pressure & annual checkup',
+                    diagnosis: 'BP stable at 125/80. Continue current dosage and check lipids in 6 months.',
+                    fees: { doctor: 500, pharmacy: 420, lab: 650, scan: 0 },
+                    files: {}
+                }
+            ]
+        };
+
+        let db = { members: [], directory: [], visits: [] };
+        let currentTab = 'dashboard';
+        let txViewMode = 'cards';
+        let dirFilter = 'All';
+        let tempUploadedFiles = {};
+        const FILE_KEYS = ['rx', 'docReceipt', 'pharmReceipt', 'labFile', 'labReceipt', 'scanFile', 'scanReceipt'];
+        const FILE_LABELS = {
+            rx: 'Rx',
+            docReceipt: 'Dr Receipt',
+            pharmReceipt: 'Pharm Receipt',
+            labFile: 'Lab Report',
+            labReceipt: 'Lab Receipt',
+            scanFile: 'Scan File',
+            scanReceipt: 'Scan Receipt'
+        };
+
+        // Helpers
+        function getFileArray(filesObj, key) {
+            if (!filesObj || !filesObj[key]) return [];
+            return Array.isArray(filesObj[key]) ? filesObj[key] : [filesObj[key]];
+        }
+        function countVisitFiles(v) {
+            if (!v.files) return 0;
+            return Object.keys(v.files).reduce((sum, k) => sum + getFileArray(v.files, k).length, 0);
+        }
+        function getProgramLabel(v) {
+            if (v.contractType === 'Contract' && v.contractId) {
+                const c = db.directory.find(d => d.id === v.contractId);
+                return c ? c.name : 'Insurance / Program';
+            }
+            return 'Full Paid / Cash';
+        }
+        function getMember(id) { return db.members.find(m => m.id === id) || { name: 'Unknown', relation: '', blood: '-' }; }
+        function getDoctor(id) { return db.directory.find(d => d.id === id) || { name: 'Unknown Provider', specialty: '' }; }
+        function calcAge(dob) {
+            if (!dob) return '';
+            const diff = Date.now() - new Date(dob).getTime();
+            const age = Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25));
+            return age >= 0 ? `${age} yrs` : '';
+        }
+        function getVisitTotal(v) {
+            if (!v.fees) return 0;
+            return (Number(v.fees.doctor)||0) + (Number(v.fees.pharmacy)||0) + (Number(v.fees.lab)||0) + (Number(v.fees.scan)||0);
+        }
+        function formatMoney(num) {
+            return Number(num || 0).toLocaleString('en-US') + ' EGP';
+        }
+
+        // Init & Storage
+        function initApp() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try { db = JSON.parse(saved); } catch (e) { db = JSON.parse(JSON.stringify(defaultData)); }
+            } else {
+                db = JSON.parse(JSON.stringify(defaultData));
+                saveDB();
+            }
+            lucide.createIcons();
+            renderAll();
+        }
+        function saveDB() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            } catch (e) {
+                showToast('Storage almost full! Remove large PDFs or back up data.', 'error');
+            }
+        }
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white';
+            toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 pointer-events-auto transition-all duration-300`;
+            toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4"></i> <span>${msg}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        // Navigation
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-slate-600 hover:bg-slate-50';
+            });
+            const activeBtn = document.getElementById(`nav-${tab}`);
+            if (activeBtn) {
+                activeBtn.className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-brand-700 bg-brand-50';
+            }
+
+            document.querySelectorAll('.mob-nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.classList.remove('text-slate-400'); btn.classList.add('text-brand-600');
+                } else {
+                    btn.classList.remove('text-brand-600'); btn.classList.add('text-slate-400');
+                }
+            });
+
+            renderAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderAll() {
+            populateDropdownFilters();
+            renderDashboard();
+            renderMembers();
+            renderTransactions();
+            renderTimeline();
+            renderDirectory();
+            lucide.createIcons();
+        }
+
+        function populateDropdownFilters() {
+            const txMem = document.getElementById('tx-filter-member');
+            const prevTxMem = txMem.value;
+            txMem.innerHTML = `<option value="all">All Members</option>` + db.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+            if ([...txMem.options].some(o => o.value === prevTxMem)) txMem.value = prevTxMem;
+
+            const txSpec = document.getElementById('tx-filter-specialty');
+            const prevTxSpec = txSpec.value;
+            const specs = [...new Set(db.visits.map(v => v.specialty).filter(Boolean))];
+            txSpec.innerHTML = `<option value="all">All Specialties</option>` + specs.map(s => `<option value="${s}">${s}</option>`).join('');
+            if ([...txSpec.options].some(o => o.value === prevTxSpec)) txSpec.value = prevTxSpec;
+
+            const tlMem = document.getElementById('timeline-member-select');
+            const prevTlMem = tlMem.value;
+            tlMem.innerHTML = db.members.map(m => `<option value="${m.id}">${m.name} (${m.relation})</option>`).join('');
+            if (db.members.some(m => m.id === prevTlMem)) tlMem.value = prevTlMem;
+        }
+
+        // ==================== 1. DASHBOARD ====================
+        function renderDashboard() {
+            const totalSpend = db.visits.reduce((sum, v) => sum + getVisitTotal(v), 0);
+            const totalFiles = db.visits.reduce((sum, v) => sum + countVisitFiles(v), 0);
+
+            document.getElementById('dashboard-stats').innerHTML = `
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-2">
+                        <span>Total Family Fees</span>
+                        <div class="p-1.5 bg-brand-50 text-brand-600 rounded-lg"><i data-lucide="wallet" class="w-4 h-4"></i></div>
+                    </div>
+                    <div class="text-xl sm:text-2xl font-bold text-slate-900">${formatMoney(totalSpend)}</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-2">
+                        <span>Family Members</span>
+                        <div class="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="users" class="w-4 h-4"></i></div>
+                    </div>
+                    <div class="text-xl sm:text-2xl font-bold text-slate-900">${db.members.length}</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-2">
+                        <span>Total Visits</span>
+                        <div class="p-1.5 bg-amber-50 text-amber-600 rounded-lg"><i data-lucide="stethoscope" class="w-4 h-4"></i></div>
+                    </div>
+                    <div class="text-xl sm:text-2xl font-bold text-slate-900">${db.visits.length}</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-2">
+                        <span>Saved Docs (Rx/Labs)</span>
+                        <div class="p-1.5 bg-purple-50 text-purple-600 rounded-lg"><i data-lucide="paperclip" class="w-4 h-4"></i></div>
+                    </div>
+                    <div class="text-xl sm:text-2xl font-bold text-slate-900">${totalFiles}</div>
+                </div>
+            `;
+
+            const recent = [...db.visits].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 4);
+            document.getElementById('dashboard-recent-visits').innerHTML = recent.length ? recent.map(v => {
+                const m = getMember(v.memberId);
+                const d = getDoctor(v.doctorId);
+                return `
+                    <div onclick="openVisitReport('${v.id}')" class="cursor-pointer flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-brand-300 transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-brand-600 font-bold text-sm shrink-0">${m.name.charAt(0)}</div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-900 truncate">${m.name} • ${v.specialty}</p>
+                                <p class="text-xs text-slate-500 truncate">${d.name} • ${v.date}</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0 ml-2">
+                            <p class="text-sm font-bold text-slate-900">${formatMoney(getVisitTotal(v))}</p>
+                            <p class="text-[10px] text-brand-600 font-medium">View Report →</p>
+                        </div>
+                    </div>
+                `;
+            }).join('') : `<p class="text-sm text-slate-400 text-center py-6">No medical visits recorded yet.</p>`;
+
+            document.getElementById('dashboard-member-expenses').innerHTML = db.members.map(m => {
+                const memTotal = db.visits.filter(v => v.memberId === m.id).reduce((s, v) => s + getVisitTotal(v), 0);
+                const pct = totalSpend > 0 ? Math.round((memTotal / totalSpend) * 100) : 0;
+                return `
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-slate-700">${m.name}</span>
+                            <span class="text-slate-900">${formatMoney(memTotal)} (${pct}%)</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div class="bg-brand-500 h-full rounded-full" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('dashboard-total-spend').textContent = formatMoney(totalSpend);
+        }
+
+        // ==================== 2. FAMILY PROFILES ====================
+        function renderMembers() {
+            const grid = document.getElementById('members-grid');
+            if (!db.members.length) {
+                grid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400">No family members yet. Click "Add Member" to start.</div>`;
+                return;
+            }
+            grid.innerHTML = db.members.map(m => {
+                const mVisits = db.visits.filter(v => v.memberId === m.id);
+                const mTotal = mVisits.reduce((s, v) => s + getVisitTotal(v), 0);
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between hover:shadow-md transition">
+                        <div>
+                            <div class="flex items-start justify-between mb-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-12 h-12 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-lg">${m.name.charAt(0)}</div>
+                                    <div>
+                                        <h3 class="font-bold text-slate-900">${m.name}</h3>
+                                        <p class="text-xs text-slate-500">${m.relation} • ${calcAge(m.dob)}</p>
+                                    </div>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-xs border border-rose-100">${m.blood || '?'}</span>
+                            </div>
+                            <div class="space-y-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                                <div class="flex justify-between"><span class="text-slate-400">Allergies:</span> <span class="font-semibold text-slate-800">${m.allergies || 'None'}</span></div>
+                                <div class="flex justify-between"><span class="text-slate-400">Conditions:</span> <span class="font-semibold text-slate-800 text-right">${m.conditions || 'None'}</span></div>
+                                <div class="flex justify-between"><span class="text-slate-400">Insurance:</span> <span class="font-semibold text-slate-800">${m.insurance || '—'}</span></div>
+                                ${m.phone ? `<div class="flex justify-between"><span class="text-slate-400">Phone:</span> <span class="font-semibold text-slate-800">${m.phone}</span></div>` : ''}
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <div>
+                                <p class="text-[11px] text-slate-400">${mVisits.length} visits</p>
+                                <p class="text-xs font-bold text-brand-700">${formatMoney(mTotal)}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="jumpToTimeline('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold flex items-center gap-1">
+                                    <i data-lucide="history" class="w-3.5 h-3.5"></i> Timeline
+                                </button>
+                                <button onclick="openMemberModal('${m.id}')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Edit"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                                <button onclick="deleteMember('${m.id}')" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function jumpToTimeline(memberId) {
+            document.getElementById('timeline-member-select').value = memberId;
+            switchTab('timeline');
+        }
+
+        // ==================== 3. TRANSACTIONS ====================
+        function setTxViewMode(mode) {
+            txViewMode = mode;
+            const cBtn = document.getElementById('btn-view-cards');
+            const tBtn = document.getElementById('btn-view-table');
+            if (mode === 'cards') {
+                cBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-900 flex items-center gap-1.5 transition';
+                tBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition';
+                document.getElementById('tx-cards-container').classList.remove('hidden');
+                document.getElementById('tx-table-container').classList.add('hidden');
+            } else {
+                tBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-900 flex items-center gap-1.5 transition';
+                cBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition';
+                document.getElementById('tx-table-container').classList.remove('hidden');
+                document.getElementById('tx-cards-container').classList.add('hidden');
+            }
+            renderTransactions();
+        }
+
+        function renderDocBadges(v) {
+            const files = v.files || {};
+            const badges = [];
+            Object.keys(files).forEach(k => {
+                const list = getFileArray(files, k);
+                const label = FILE_LABELS[k] || k;
+                list.forEach((file, idx) => {
+                    const suffix = list.length > 1 ? ` #${idx + 1}` : '';
+                    badges.push(`
+                        <button onclick="previewFile('${v.id}', '${k}', ${idx}, '${label}${suffix}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 text-[11px] font-semibold transition border border-purple-100">
+                            <i data-lucide="file-text" class="w-3 h-3"></i> ${label}${suffix}
+                        </button>
+                    `);
+                });
+            });
+            if (!badges.length) return `<span class="text-[11px] text-slate-400">No files</span>`;
+            return badges.join('');
+        }
+
+        function renderTransactions() {
+            const search = (document.getElementById('tx-search').value || '').toLowerCase();
+            const memFilter = document.getElementById('tx-filter-member').value;
+            const specFilter = document.getElementById('tx-filter-specialty').value;
+
+            const filtered = [...db.visits]
+                .sort((a,b) => b.date.localeCompare(a.date))
+                .filter(v => {
+                    const m = getMember(v.memberId);
+                    const d = getDoctor(v.doctorId);
+                    const matchMem = memFilter === 'all' || v.memberId === memFilter;
+                    const matchSpec = specFilter === 'all' || v.specialty === specFilter;
+                    const text = `${m.name} ${d.name} ${v.specialty} ${v.cause} ${v.diagnosis} ${getProgramLabel(v)}`.toLowerCase();
+                    const matchSearch = !search || text.includes(search);
+                    return matchMem && matchSpec && matchSearch;
+                });
+
+            const total = filtered.reduce((s, v) => s + getVisitTotal(v), 0);
+            document.getElementById('tx-filtered-total').textContent = formatMoney(total);
+
+            document.getElementById('tx-cards-container').innerHTML = filtered.length ? filtered.map(v => {
+                const m = getMember(v.memberId);
+                const d = getDoctor(v.doctorId);
+                const isContract = v.contractType === 'Contract' && v.contractId;
+                const badge = isContract
+                    ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md ml-1.5">${getProgramLabel(v)}</span>`
+                    : `<span class="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md ml-1.5">Full Paid / Cash</span>`;
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-y-1">
+                                        <span class="text-[11px] font-bold uppercase tracking-wider text-brand-600 bg-brand-50 px-2 py-0.5 rounded-md">${v.specialty}</span>
+                                        ${badge}
+                                    </div>
+                                    <h3 class="font-bold text-slate-900 mt-1.5">${m.name}</h3>
+                                    <p class="text-xs text-slate-500">${d.name} • ${v.date}</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-base font-bold text-slate-900">${formatMoney(getVisitTotal(v))}</p>
+                                    <div class="flex items-center justify-end gap-1 mt-1">
+                                        <button onclick="openVisitReport('${v.id}')" class="px-2 py-1 text-[11px] font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 rounded-lg" title="Full Report">Report</button>
+                                        <button onclick="openVisitModal('${v.id}')" class="p-1 text-slate-400 hover:text-brand-600" title="Edit"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
+                                        <button onclick="deleteVisit('${v.id}')" class="p-1 text-slate-400 hover:text-rose-600" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="space-y-1.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100 mb-3">
+                                <p><span class="font-semibold text-slate-700">Cause:</span> ${v.cause}</p>
+                                <p><span class="font-semibold text-slate-700">Diagnosis:</span> ${v.diagnosis}</p>
+                            </div>
+                            <div class="grid grid-cols-4 gap-1.5 text-center text-[10px] mb-3">
+                                <div class="bg-slate-50 p-1.5 rounded-lg border border-slate-100"><div class="text-slate-400">Dr</div><div class="font-bold text-slate-700">${v.fees?.doctor||0}</div></div>
+                                <div class="bg-slate-50 p-1.5 rounded-lg border border-slate-100"><div class="text-slate-400">Pharm</div><div class="font-bold text-slate-700">${v.fees?.pharmacy||0}</div></div>
+                                <div class="bg-slate-50 p-1.5 rounded-lg border border-slate-100"><div class="text-slate-400">Lab</div><div class="font-bold text-slate-700">${v.fees?.lab||0}</div></div>
+                                <div class="bg-slate-50 p-1.5 rounded-lg border border-slate-100"><div class="text-slate-400">Scan</div><div class="font-bold text-slate-700">${v.fees?.scan||0}</div></div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">${renderDocBadges(v)}</div>
+                    </div>
+                `;
+            }).join('') : `<div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400">No visits match your filters.</div>`;
+
+            document.getElementById('tx-table-body').innerHTML = filtered.length ? filtered.map(v => {
+                const m = getMember(v.memberId);
+                const d = getDoctor(v.doctorId);
+                const isContract = v.contractType === 'Contract' && v.contractId;
+                const badge = isContract
+                    ? `<span class="inline-block mt-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">${getProgramLabel(v)}</span>`
+                    : `<span class="inline-block mt-0.5 text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">Full Paid / Cash</span>`;
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3.5 px-4 whitespace-nowrap text-xs font-medium text-slate-600">${v.date}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-900">
+                            <div>${m.name}</div>${badge}
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="font-medium text-slate-800">${d.name}</div>
+                            <div class="text-xs text-brand-600">${v.specialty}</div>
+                        </td>
+                        <td class="py-3.5 px-4 max-w-xs">
+                            <div class="text-xs font-semibold text-slate-700 truncate">${v.cause}</div>
+                            <div class="text-xs text-slate-500 truncate">${v.diagnosis}</div>
+                        </td>
+                        <td class="py-3.5 px-4"><div class="flex flex-wrap gap-1">${renderDocBadges(v)}</div></td>
+                        <td class="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">${formatMoney(getVisitTotal(v))}</td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <button onclick="openVisitReport('${v.id}')" class="px-2 py-1 text-[11px] font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 rounded-lg mr-1">Report</button>
+                            <button onclick="openVisitModal('${v.id}')" class="p-1.5 text-slate-400 hover:text-brand-600"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                            <button onclick="deleteVisit('${v.id}')" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">No visits found.</td></tr>`;
+        }
+
+        // ==================== 4. TIMELINE ====================
+        function renderTimeline() {
+            const memberId = document.getElementById('timeline-member-select').value;
+            const m = getMember(memberId);
+            const visits = db.visits.filter(v => v.memberId === memberId).sort((a,b) => b.date.localeCompare(a.date));
+            const total = visits.reduce((s, v) => s + getVisitTotal(v), 0);
+
+            document.getElementById('timeline-member-banner').innerHTML = m.id ? `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="w-14 h-14 rounded-2xl bg-brand-600 text-white flex items-center justify-center font-bold text-2xl shadow-sm">${m.name.charAt(0)}</div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">${m.name}</h3>
+                            <p class="text-xs text-slate-500">${m.relation} • ${calcAge(m.dob)} • Blood: <strong class="text-rose-600">${m.blood}</strong></p>
+                            <p class="text-xs text-slate-600 mt-1">Allergies: <strong>${m.allergies || 'None'}</strong> | Conditions: <strong>${m.conditions || 'None'}</strong></p>
+                        </div>
+                    </div>
+                    <div class="bg-brand-50 border border-brand-100 px-4 py-2.5 rounded-xl text-right">
+                        <div class="text-[11px] font-medium text-brand-700">${visits.length} Medical Records</div>
+                        <div class="text-lg font-bold text-brand-900">${formatMoney(total)}</div>
+                    </div>
+                </div>
+            ` : `<p class="text-sm text-slate-400">Select or add a family member to view their timeline.</p>`;
+
+            document.getElementById('timeline-container').innerHTML = visits.length ? visits.map(v => {
+                const d = getDoctor(v.doctorId);
+                return `
+                    <div class="timeline-item relative pl-12">
+                        <div class="timeline-line absolute inset-0 pointer-events-none">
+                            <div class="w-10 h-10 rounded-full bg-white border-2 border-brand-500 flex items-center justify-center text-brand-600 shadow-sm relative z-10 mt-1">
+                                <i data-lucide="stethoscope" class="w-4 h-4"></i>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg">${v.date}</span>
+                                    <span class="text-xs font-semibold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-lg">${v.specialty}</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-bold text-slate-900">${formatMoney(getVisitTotal(v))}</span>
+                                    <button onclick="openVisitReport('${v.id}')" class="px-2.5 py-1 text-[11px] font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 rounded-lg">Full Report</button>
+                                </div>
+                            </div>
+                            <h4 class="font-bold text-slate-900 text-sm mb-1">${d.name}</h4>
+                            <p class="text-xs text-slate-600 mb-1"><strong class="text-slate-800">Cause:</strong> ${v.cause}</p>
+                            <p class="text-xs text-slate-600 mb-3"><strong class="text-slate-800">Diagnosis:</strong> ${v.diagnosis}</p>
+                            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">${renderDocBadges(v)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('') : `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400">No medical history recorded for this member yet.</div>`;
+        }
+
+        // ==================== 5. DIRECTORY ====================
+        function setDirFilter(cat) {
+            dirFilter = cat;
+            document.querySelectorAll('.dir-pill').forEach(p => {
+                const label = p.textContent.trim();
+                const isMatch = label === cat || (cat === 'All' && label === 'All') || (label === cat + 's') || (cat === 'Contract' && label.includes('Insurance'));
+                p.className = isMatch
+                    ? 'dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-slate-900 text-white transition'
+                    : 'dir-pill px-4 py-2 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition';
+            });
+            renderDirectory();
+        }
+
+        function renderDirectory() {
+            const items = db.directory.filter(d => dirFilter === 'All' || d.category === dirFilter);
+            const icons = { 'Doctor': 'user-round', 'Hospital': 'hospital', 'Pharmacy': 'pill', 'Lab': 'flask-conical', 'Scan Center': 'scan-line', 'Contract': 'shield-check' };
+            document.getElementById('directory-grid').innerHTML = items.length ? items.map(d => `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-start justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                                    <i data-lucide="${icons[d.category] || 'building-2'}" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-sm">${d.name}</h3>
+                                    <span class="text-[11px] font-semibold text-brand-600">${d.category === 'Contract' ? 'Insurance / Program' : d.category}${d.specialty ? ' • ' + d.specialty : ''}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5 text-xs text-slate-600">
+                            ${d.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400"></i> <a href="tel:${d.phone}" class="hover:text-brand-600 font-medium">${d.phone}</a></div>` : ''}
+                            ${d.address ? `<div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400"></i> <span>${d.address}</span></div>` : ''}
+                            ${d.notes ? `<div class="flex items-start gap-2 pt-1"><i data-lucide="info" class="w-3.5 h-3.5 text-slate-400 mt-0.5"></i> <span class="text-slate-500">${d.notes}</span></div>` : ''}
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex justify-end gap-1.5">
+                        <button onclick="openDirectoryModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="deleteDirectoryItem('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+            `).join('') : `<div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400">No providers in this category yet.</div>`;
+        }
+
+        // ==================== MODALS & CRUD ====================
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        // Member CRUD
+        function openMemberModal(id = null) {
+            document.getElementById('form-member').reset();
+            document.getElementById('member-id').value = id || '';
+            document.getElementById('modal-member-title').textContent = id ? 'Edit Family Member' : 'Add Family Member';
+            if (id) {
+                const m = getMember(id);
+                document.getElementById('member-name').value = m.name;
+                document.getElementById('member-relation').value = m.relation;
+                document.getElementById('member-dob').value = m.dob;
+                document.getElementById('member-blood').value = m.blood;
+                document.getElementById('member-phone').value = m.phone || '';
+                document.getElementById('member-allergies').value = m.allergies || '';
+                document.getElementById('member-conditions').value = m.conditions || '';
+                document.getElementById('member-insurance').value = m.insurance || '';
+            }
+            document.getElementById('modal-member').classList.remove('hidden');
+        }
+        function saveMember(e) {
+            e.preventDefault();
+            const id = document.getElementById('member-id').value || 'm_' + Date.now();
+            const data = {
+                id,
+                name: document.getElementById('member-name').value.trim(),
+                relation: document.getElementById('member-relation').value,
+                dob: document.getElementById('member-dob').value,
+                blood: document.getElementById('member-blood').value,
+                phone: document.getElementById('member-phone').value.trim(),
+                allergies: document.getElementById('member-allergies').value.trim(),
+                conditions: document.getElementById('member-conditions').value.trim(),
+                insurance: document.getElementById('member-insurance').value.trim(),
+            };
+            const idx = db.members.findIndex(m => m.id === id);
+            if (idx >= 0) db.members[idx] = data; else db.members.push(data);
+            saveDB(); closeModal('modal-member'); renderAll();
+            showToast('Family profile saved!');
+        }
+        function deleteMember(id) {
+            if (!confirm('Delete this member profile?')) return;
+            db.members = db.members.filter(m => m.id !== id);
+            saveDB(); renderAll();
+            showToast('Member deleted.');
+        }
+
+        // Directory CRUD & Quick Add Program
+        function populateProgramSelect(selectedId = 'cash') {
+            const programs = db.directory.filter(d => d.category === 'Contract');
+            const sel = document.getElementById('visit-program-id');
+            if (!sel) return;
+            sel.innerHTML = `<option value="cash">Full Paid / Cash (No Insurance)</option>` +
+                programs.map(c => `<option value="${c.id}">${c.name}${c.specialty ? ' — ' + c.specialty : ''}</option>`).join('');
+            sel.value = selectedId && (selectedId === 'cash' || programs.some(c => c.id === selectedId)) ? selectedId : 'cash';
+        }
+        function openQuickProgramModal() {
+            openDirectoryModal(null);
+            document.getElementById('dir-category').value = 'Contract';
+            document.getElementById('dir-quick-return').value = '1';
+        }
+        function openDirectoryModal(id = null) {
+            document.getElementById('form-directory').reset();
+            document.getElementById('dir-id').value = id || '';
+            document.getElementById('dir-quick-return').value = '0';
+            document.getElementById('modal-dir-title').textContent = id ? 'Edit Provider / Program' : 'Add to Medical Index';
+            if (id) {
+                const d = db.directory.find(x => x.id === id);
+                if (d) {
+                    document.getElementById('dir-name').value = d.name;
+                    document.getElementById('dir-category').value = d.category;
+                    document.getElementById('dir-specialty').value = d.specialty || '';
+                    document.getElementById('dir-phone').value = d.phone || '';
+                    document.getElementById('dir-address').value = d.address || '';
+                    document.getElementById('dir-notes').value = d.notes || '';
+                }
+            }
+            document.getElementById('modal-directory').classList.remove('hidden');
+        }
+        function saveDirectoryItem(e) {
+            e.preventDefault();
+            const id = document.getElementById('dir-id').value || 'd_' + Date.now();
+            const quickReturn = document.getElementById('dir-quick-return').value === '1';
+            const data = {
+                id,
+                name: document.getElementById('dir-name').value.trim(),
+                category: document.getElementById('dir-category').value,
+                specialty: document.getElementById('dir-specialty').value.trim(),
+                phone: document.getElementById('dir-phone').value.trim(),
+                address: document.getElementById('dir-address').value.trim(),
+                notes: document.getElementById('dir-notes').value.trim(),
+            };
+            const idx = db.directory.findIndex(d => d.id === id);
+            if (idx >= 0) db.directory[idx] = data; else db.directory.push(data);
+            saveDB(); closeModal('modal-directory'); renderAll();
+            if (quickReturn && data.category === 'Contract') {
+                populateProgramSelect(id);
+            }
+            showToast('Saved to Medical Directory!');
+        }
+        function deleteDirectoryItem(id) {
+            if (!confirm('Delete this provider from the index?')) return;
+            db.directory = db.directory.filter(d => d.id !== id);
+            saveDB(); renderAll();
+            showToast('Provider deleted.');
+        }
+
+        // Visit CRUD + Multi-File Upload + Inline Preview
+        function renderUploadStatus(key) {
+            const container = document.getElementById(`status-${key}`);
+            if (!container) return;
+            const list = tempUploadedFiles[key] || [];
+            container.innerHTML = list.map((f, idx) => `
+                <div class="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-2 py-1 text-[11px] text-emerald-700 font-medium">
+                    <span class="truncate">✓ ${f.name}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="previewTempFile('${key}', ${idx})" class="text-brand-600 hover:text-brand-800" title="Preview file">👁</button>
+                        <button type="button" onclick="removeTempFile('${key}', ${idx})" class="text-rose-500 hover:text-rose-700 font-bold" title="Remove file">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        function previewTempFile(key, idx) {
+            const file = (tempUploadedFiles[key] || [])[idx];
+            if (!file) return;
+            openViewerWithFile(file, FILE_LABELS[key] || key);
+        }
+        function removeTempFile(key, idx) {
+            if (!tempUploadedFiles[key]) return;
+            tempUploadedFiles[key].splice(idx, 1);
+            if (!tempUploadedFiles[key].length) delete tempUploadedFiles[key];
+            renderUploadStatus(key);
+        }
+
+        function openVisitModal(id = null) {
+            document.getElementById('form-visit').reset();
+            tempUploadedFiles = {};
+            FILE_KEYS.forEach(k => {
+                const el = document.getElementById(`status-${k}`);
+                if (el) el.innerHTML = '';
+            });
+
+            document.getElementById('visit-member').innerHTML = db.members.map(m => `<option value="${m.id}">${m.name} (${m.relation})</option>`).join('');
+            document.getElementById('visit-doctor').innerHTML = db.directory
+                .filter(d => d.category !== 'Contract')
+                .map(d => `<option value="${d.id}">${d.name} (${d.category})</option>`).join('');
+
+            document.getElementById('visit-id').value = id || '';
+            document.getElementById('modal-visit-title').textContent = id ? 'Edit Medical Visit' : 'New Medical Visit / Service';
+            document.getElementById('visit-date').value = new Date().toISOString().split('T')[0];
+            populateProgramSelect('cash');
+
+            if (id) {
+                const v = db.visits.find(x => x.id === id);
+                if (v) {
+                    document.getElementById('visit-member').value = v.memberId;
+                    document.getElementById('visit-date').value = v.date;
+                    document.getElementById('visit-doctor').value = v.doctorId;
+                    document.getElementById('visit-specialty').value = v.specialty;
+                    document.getElementById('visit-cause').value = v.cause;
+                    document.getElementById('visit-diagnosis').value = v.diagnosis;
+                    populateProgramSelect(v.contractType === 'Contract' && v.contractId ? v.contractId : 'cash');
+                    document.getElementById('fee-doctor').value = v.fees?.doctor || 0;
+                    document.getElementById('fee-pharmacy').value = v.fees?.pharmacy || 0;
+                    document.getElementById('fee-lab').value = v.fees?.lab || 0;
+                    document.getElementById('fee-scan').value = v.fees?.scan || 0;
+
+                    if (v.files) {
+                        Object.keys(v.files).forEach(k => {
+                            tempUploadedFiles[k] = [...getFileArray(v.files, k)];
+                            renderUploadStatus(k);
+                        });
+                    }
+                }
+            }
+            calcVisitTotal();
+            document.getElementById('modal-visit').classList.remove('hidden');
+        }
+
+        function calcVisitTotal() {
+            const total = (Number(document.getElementById('fee-doctor').value)||0) +
+                          (Number(document.getElementById('fee-pharmacy').value)||0) +
+                          (Number(document.getElementById('fee-lab').value)||0) +
+                          (Number(document.getElementById('fee-scan').value)||0);
+            document.getElementById('visit-total-preview').textContent = total.toLocaleString('en-US');
+        }
+
+        function handleFileInput(event, key) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            if (!tempUploadedFiles[key]) tempUploadedFiles[key] = [];
+
+            files.forEach(file => {
+                if (file.size > 2.5 * 1024 * 1024) {
+                    showToast(`Skipped "${file.name}" (over 2.5MB limit).`, 'error');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    tempUploadedFiles[key].push({
+                        name: file.name,
+                        type: file.type,
+                        data: e.target.result
+                    });
+                    renderUploadStatus(key);
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        function saveVisit(e) {
+            e.preventDefault();
+            const id = document.getElementById('visit-id').value || 'v_' + Date.now();
+            const programId = document.getElementById('visit-program-id').value;
+            const isCash = !programId || programId === 'cash';
+            const data = {
+                id,
+                memberId: document.getElementById('visit-member').value,
+                date: document.getElementById('visit-date').value,
+                doctorId: document.getElementById('visit-doctor').value,
+                specialty: document.getElementById('visit-specialty').value,
+                contractType: isCash ? 'Cash' : 'Contract',
+                contractId: isCash ? '' : programId,
+                cause: document.getElementById('visit-cause').value.trim(),
+                diagnosis: document.getElementById('visit-diagnosis').value.trim(),
+                fees: {
+                    doctor: Number(document.getElementById('fee-doctor').value) || 0,
+                    pharmacy: Number(document.getElementById('fee-pharmacy').value) || 0,
+                    lab: Number(document.getElementById('fee-lab').value) || 0,
+                    scan: Number(document.getElementById('fee-scan').value) || 0
+                },
+                files: JSON.parse(JSON.stringify(tempUploadedFiles))
+            };
+            const idx = db.visits.findIndex(v => v.id === id);
+            if (idx >= 0) db.visits[idx] = data; else db.visits.push(data);
+            saveDB(); closeModal('modal-visit'); renderAll();
+            showToast('Medical visit saved successfully!');
+        }
+
+        function deleteVisit(id) {
+            if (!confirm('Delete this medical visit record?')) return;
+            db.visits = db.visits.filter(v => v.id !== id);
+            saveDB(); renderAll();
+            showToast('Record deleted.');
+        }
+
+        // ==================== FULL VISIT REPORT ====================
+        function openVisitReport(id) {
+            const v = db.visits.find(x => x.id === id);
+            if (!v) return;
+            const m = getMember(v.memberId);
+            const d = getDoctor(v.doctorId);
+            const total = getVisitTotal(v);
+
+            document.getElementById('report-edit-btn').onclick = () => {
+                closeModal('modal-report');
+                openVisitModal(v.id);
+            };
+
+            const fileSections = Object.keys(v.files || {}).map(k => {
+                const list = getFileArray(v.files, k);
+                if (!list.length) return '';
+                const label = FILE_LABELS[k] || k;
+                return `
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-xs font-bold text-slate-700 mb-2">${label} (${list.length})</div>
+                        <div class="flex flex-wrap gap-2">
+                            ${list.map((f, idx) => `
+                                <button onclick="previewFile('${v.id}', '${k}', ${idx}, '${label}')" class="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-semibold shadow-sm">
+                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> ${f.name}
+                                </button>
+                                <span class="hidden print:inline text-xs text-slate-600">• ${f.name}</span>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('report-body').innerHTML = `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-brand-600 bg-brand-50 px-2.5 py-1 rounded-lg">${v.specialty}</span>
+                        <h2 class="text-2xl font-bold text-slate-900 mt-2">${m.name}</h2>
+                        <p class="text-xs text-slate-500">${m.relation} • ${calcAge(m.dob)} • Blood Type: <strong class="text-rose-600">${m.blood || 'Unknown'}</strong></p>
+                    </div>
+                    <div class="sm:text-right">
+                        <div class="text-xs text-slate-500 font-medium">Visit Date</div>
+                        <div class="text-base font-bold text-slate-900">${v.date}</div>
+                        <div class="mt-1 inline-block text-xs font-bold px-2.5 py-0.5 rounded-lg ${v.contractType === 'Contract' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-700'}">
+                            ${getProgramLabel(v)}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div class="text-[11px] font-bold uppercase text-slate-400 mb-1">Doctor / Provider</div>
+                        <div class="font-bold text-slate-900">${d.name}</div>
+                        ${d.phone ? `<div class="text-xs text-slate-600 mt-0.5">${d.phone}</div>` : ''}
+                        ${d.address ? `<div class="text-xs text-slate-500 mt-0.5">${d.address}</div>` : ''}
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div class="text-[11px] font-bold uppercase text-slate-400 mb-1">Patient Alerts</div>
+                        <div class="text-xs text-slate-700"><strong>Allergies:</strong> ${m.allergies || 'None'}</div>
+                        <div class="text-xs text-slate-700 mt-1"><strong>Conditions:</strong> ${m.conditions || 'None'}</div>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="p-4 rounded-xl border border-slate-200">
+                        <div class="text-xs font-bold uppercase text-slate-500 mb-1">Cause of Visit / Symptoms</div>
+                        <p class="text-sm text-slate-800">${v.cause}</p>
+                    </div>
+                    <div class="p-4 rounded-xl border border-brand-200 bg-brand-50/40">
+                        <div class="text-xs font-bold uppercase text-brand-700 mb-1">Doctor Diagnosis & Notes</div>
+                        <p class="text-sm text-slate-900 whitespace-pre-line">${v.diagnosis}</p>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">Fees Summary</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 text-center">
+                        <div><div class="text-xs text-slate-400">Doctor</div><div class="font-bold text-slate-800">${formatMoney(v.fees?.doctor)}</div></div>
+                        <div><div class="text-xs text-slate-400">Pharmacy</div><div class="font-bold text-slate-800">${formatMoney(v.fees?.pharmacy)}</div></div>
+                        <div><div class="text-xs text-slate-400">Lab Tests</div><div class="font-bold text-slate-800">${formatMoney(v.fees?.lab)}</div></div>
+                        <div><div class="text-xs text-slate-400">Scans</div><div class="font-bold text-slate-800">${formatMoney(v.fees?.scan)}</div></div>
+                    </div>
+                    <div class="bg-brand-50 px-4 py-3 border-t border-brand-100 flex justify-between items-center">
+                        <span class="text-xs font-bold uppercase text-brand-800">Total Visit Cost</span>
+                        <span class="text-lg font-bold text-brand-900">${formatMoney(total)}</span>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="text-xs font-bold uppercase text-slate-500">Attached Documents & Receipts</div>
+                    ${fileSections || `<p class="text-xs text-slate-400 italic">No documents attached to this visit.</p>`}
+                </div>
+            `;
+            document.getElementById('modal-report').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        // ==================== DOCUMENT PREVIEWER ====================
+        function openViewerWithFile(file, label) {
+            document.getElementById('viewer-title').innerHTML = `<i data-lucide="file-text" class="w-4 h-4 text-brand-600"></i> ${label} — ${file.name}`;
+            const dl = document.getElementById('viewer-download');
+            dl.href = file.data;
+            dl.download = file.name;
+
+            const container = document.getElementById('viewer-content');
+            if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                container.innerHTML = `<iframe src="${file.data}" class="w-full h-[70vh] rounded-xl bg-white border border-slate-200"></iframe>`;
+            } else {
+                container.innerHTML = `<img src="${file.data}" alt="${file.name}" class="max-h-[72vh] max-w-full rounded-xl shadow-md object-contain">`;
+            }
+            document.getElementById('modal-viewer').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function previewFile(visitId, fileKey, fileIdx, label) {
+            const v = db.visits.find(x => x.id === visitId);
+            const list = v ? getFileArray(v.files, fileKey) : [];
+            const file = list[fileIdx];
+            if (!file) return;
+            openViewerWithFile(file, label);
+        }
+
+        // ==================== BACKUP & RESTORE ====================
+        function exportData() {
+            const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `FamilyMed_Backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON downloaded!');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed.members && parsed.visits && parsed.directory) {
+                        db = parsed;
+                        saveDB();
+                        renderAll();
+                        showToast('Backup restored successfully!');
+                    } else {
+                        showToast('Invalid backup file format.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Could not read JSON file.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+    
+<style>
+  div:has(>#btn-view-cards){display:none}
+  #tx-cards-container{display:grid!important}
+  #tx-table-container{display:none!important}
+  @media(min-width:768px){#tx-cards-container{display:none!important}#tx-table-container{display:block!important}}
+  #fm-lock{position:fixed;inset:0;z-index:100;background:#f8fafc;display:grid;place-items:center;text-align:center;padding:24px;font-weight:600}
+  button[onclick^="openVisitReport"]::before{content:'📄 '}
+  #tx-table-container :is(th,td):last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px rgba(0,0,0,.15)}
+  #tx-table-container thead th:last-child{background:#f8fafc}
+  @media screen and (max-width:600px){
+    #modal-report{padding:8px}
+    #modal-report h3{font-size:15px;white-space:nowrap}
+    #modal-report h3 svg{display:none}
+    #modal-report .no-print button:not(:last-child){font-size:0;gap:0;padding:9px}
+    #modal-report .no-print button:not(:last-child) svg{width:18px;height:18px}
+    #report-body{padding:14px}
+    #report-body>*+*{margin-top:12px!important}
+  }
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  window.removeEventListener('DOMContentLoaded', initApp);
+  const lock = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fm-lock', textContent: 'Loading your medical vault…' }));
+
+  /* ---------- Supabase: reuse the Taha Vault login ---------- */
+  const TABLE = 'familymed_records', KINDS = { member: 'members', provider: 'directory', visit: 'visits' };
+  let sb, uid, chain = Promise.resolve();
+  const snap = new Map();
+  const noData = o => JSON.stringify(o, (k, v) => k === 'data' ? undefined : v);
+  const clean = o => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'string' && k !== 'data'
+    ? v.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”') : v));
+  const files = v => Object.keys(v.files || {}).flatMap(k => getFileArray(v.files, k));
+  const ok = r => { if (r.error) throw r.error; return r.data; };
+
+  async function load() {
+    let last = '';                       // keyset paging: no 1000-row ceiling
+    for (;;) {
+      const rows = ok(await sb.from(TABLE).select('id,kind,data').gt('id', last).order('id').limit(500));
+      if (!rows.length) break;
+      rows.forEach(r => {
+        if (r.kind === 'file') return snap.set(r.id, 'file');
+        db[KINDS[r.kind]].push(r.data); snap.set(r.id, noData(r.data));
+      });
+      last = rows.at(-1).id;
+    }
+  }
+
+  async function flush() {
+    const live = new Set(), changed = [];
+    for (const v of db.visits) for (const f of files(v)) {
+      live.add(f.fid);
+      if (f.data && !snap.has(f.fid)) {   // one file per request
+        ok(await sb.from(TABLE).upsert({ user_id: uid, id: f.fid, kind: 'file', data: { visitId: v.id }, file_data: f.data }));
+        snap.set(f.fid, 'file');
+      }
+    }
+    for (const [kind, key] of Object.entries(KINDS)) for (const o of db[key]) {
+      live.add(o.id);
+      const json = noData(o);
+      if (snap.get(o.id) !== json) changed.push({ json, row: { user_id: uid, id: o.id, kind, data: JSON.parse(json), updated_at: new Date().toISOString() } });
+    }
+    for (let i = 0; i < changed.length; i += 200) {
+      const part = changed.slice(i, i + 200);
+      ok(await sb.from(TABLE).upsert(part.map(c => c.row)));
+      part.forEach(c => snap.set(c.row.id, c.json));
+    }
+    const gone = [...snap.keys()].filter(id => !live.has(id));
+    for (let i = 0; i < gone.length; i += 100) {
+      const part = gone.slice(i, i + 100);
+      ok(await sb.from(TABLE).delete().in('id', part));
+      part.forEach(id => snap.delete(id));
+    }
+  }
+
+  saveDB = () => {
+    Object.values(KINDS).forEach(k => db[k] = db[k].map(clean));
+    db.visits.forEach(v => files(v).forEach(f => f.fid ||= 'f_' + crypto.randomUUID()));
+    chain = chain.then(flush).catch(e => showToast('Not synced: ' + e.message, 'error'));
+  };
+
+  const view = openViewerWithFile;
+  openViewerWithFile = async (file, label) => {
+    try {
+      if (!file.data) file.data = ok(await sb.from(TABLE).select('file_data').eq('id', file.fid).single()).file_data;
+      view(file, label);
+    } catch (e) { showToast('Could not open file: ' + e.message, 'error'); }
+  };
+
+  /* ---------- Layout ---------- */
+  document.querySelector('aside [title^="Backup"]').parentElement.innerHTML =
+    '<button onclick="openSettings()" class="w-full bg-slate-100 py-2.5 rounded-xl text-sm font-semibold">⚙️ Settings & export</button>';
+  const head = document.querySelector('body>header');
+  head.lastElementChild.outerHTML = `<div class="flex items-center gap-4">
+    <button onclick="switchTab('members')" data-tab="members" class="mob-nav-btn text-slate-400 flex flex-col items-center text-[10px] font-medium"><i data-lucide="users" class="w-5 h-5"></i>Family</button>
+    <button onclick="openSettings()" class="text-slate-400 flex flex-col items-center text-[10px] font-medium"><i data-lucide="settings" class="w-5 h-5"></i>Settings</button></div>`;
+  const nav = document.querySelector('body>nav');
+  nav.querySelector('[data-tab="members"]').remove();
+  nav.querySelector('[data-tab="timeline"]').insertAdjacentHTML('beforebegin',
+    '<button onclick="openVisitModal()" aria-label="Add visit" class="-mt-8 w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg border-4 border-white flex items-center justify-center"><i data-lucide="plus" class="w-7 h-7"></i></button>');
+
+  /* ---------- Specialties and doctors: most used first ---------- */
+  const SPECS = ['Allergy & Immunology','Andrology','Anesthesia & Pain','Audiology','Bariatric Surgery','Cardiology','Cardiothoracic Surgery','Chest / Pulmonology','Dentistry','Dermatology','Diabetes & Endocrinology','ENT','Family Medicine','Gastroenterology & Hepatology','General Checkup','General Surgery','Geriatrics','Hematology','Internal Medicine','IVF & Infertility','Lab / Diagnostics','Neonatology','Nephrology','Neurology','Neurosurgery','Nutrition & Obesity','OB/GYN','Oncology','Oncology Surgery','Ophthalmology','Orthopedics','Pediatric Surgery','Pediatrics','Phoniatrics','Physiotherapy & Rehabilitation','Plastic Surgery','Psychiatry','Radiology / Scan','Rheumatology','Spine Surgery','Tropical Medicine','Urology','Vascular Surgery'];
+  function fill(sel, items, key) {       // items: [value, label]
+    const n = {}; db.visits.forEach(v => n[v[key]] = (n[v[key]] || 0) + 1);
+    const top = items.filter(i => n[i[0]]).sort((a, b) => n[b[0]] - n[a[0]]);
+    sel.innerHTML = '';
+    [['Most used', top], ['All', items.filter(i => !n[i[0]])]].forEach(([label, list]) => {
+      if (!list.length) return;
+      const g = sel.appendChild(Object.assign(document.createElement('optgroup'), { label }));
+      list.forEach(i => g.append(new Option(i[1], i[0])));
+    });
+  }
+  const openVisit = openVisitModal;
+  openVisitModal = (id = null) => {
+    openVisit(id);
+    const v = db.visits.find(x => x.id === id), doc = $('visit-doctor'), spec = $('visit-specialty');
+    const names = [...new Set([...SPECS, ...db.visits.map(x => x.specialty)])];
+    fill(spec, names.map(s => [s, s]), 'specialty');
+    fill(doc, db.directory.filter(d => d.category !== 'Contract').map(d => [d.id, `${d.name} (${d.category})`]), 'doctorId');
+    if (v) { spec.value = v.specialty; doc.value = v.doctorId; }
+    doc.onchange = () => { const s = db.directory.find(d => d.id === doc.value)?.specialty; if (names.includes(s)) spec.value = s; };
+  };
+
+  /* ---------- Settings and Excel export ---------- */
+  document.body.insertAdjacentHTML('beforeend', `<div id="modal-settings" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-4"><h3 class="font-bold text-lg">Export to Excel</h3>
+    <select id="xl-member" class="w-full border rounded-xl p-2.5 text-sm"></select>
+    <button id="xl-go" class="w-full bg-brand-600 text-white rounded-xl py-2.5 text-sm font-semibold">Download Excel file</button>
+    <button onclick="closeModal('modal-settings')" class="w-full text-sm text-slate-500">Close</button></div></div>`);
+  window.openSettings = () => {
+    $('xl-member').replaceChildren(new Option('All family members', 'all'), ...db.members.map(m => new Option(m.name, m.id)));
+    $('modal-settings').classList.remove('hidden');
+  };
+  const script = src => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src, onload: res, onerror: () => rej(new Error('Excel library blocked or offline')) })));
+
+  function sheet(wb, title, heads, rows, money = []) {
+    let name = title.replace(/[\\/?*\[\]:]/g, ' ').slice(0, 28), n = 2;
+    while (wb.getWorksheet(name)) name = name.slice(0, 26) + ' ' + n++;
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.addRows([heads, ...rows]);
+    ws.columns.forEach((c, i) => {
+      c.width = Math.min(45, Math.max(12, ...[heads, ...rows].map(r => String(r[i] ?? '').length + 3)));
+      if (money.includes(i)) c.numFmt = '#,##0.00 "EGP"';
+    });
+    if (rows.length && money.length) {
+      const t = ws.addRow(['Total']);
+      money.forEach(i => t.getCell(i + 1).value = { formula: `SUM(${ws.getColumn(i + 1).letter}2:${ws.getColumn(i + 1).letter}${rows.length + 1})` });
+      t.font = { bold: true };
+    }
+    ws.eachRow((row, r) => row.eachCell({ includeEmpty: true }, c => {
+      c.alignment = { vertical: 'top', wrapText: true };
+      c.border = { bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
+      if (r === 1) { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0369A1' } }; }
+      else if (r % 2) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F9FF' } };
+    }));
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: heads.length } };
+  }
+
+  $('xl-go').onclick = async () => {
+    try {
+      if (!window.ExcelJS) await script('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+      const pick = $('xl-member').value, wb = new ExcelJS.Workbook();
+      const members = db.members.filter(m => pick === 'all' || m.id === pick);
+      const of = m => db.visits.filter(v => v.memberId === m.id).sort((a, b) => b.date.localeCompare(a.date));
+      sheet(wb, 'Summary', ['Name','Relation','Birth date','Blood','Allergies','Conditions','Insurance','Visits','Total'],
+        members.map(m => [m.name, m.relation, m.dob, m.blood, m.allergies, m.conditions, m.insurance, of(m).length, of(m).reduce((s, v) => s + getVisitTotal(v), 0)]), [8]);
+      members.forEach(m => sheet(wb, m.name, ['Date','Doctor','Specialty','Cause','Diagnosis','Coverage','Doctor fee','Pharmacy','Lab','Scan','Total','Files'],
+        of(m).map(v => [v.date, getDoctor(v.doctorId).name, v.specialty, v.cause, v.diagnosis, getProgramLabel(v), v.fees.doctor, v.fees.pharmacy, v.fees.lab, v.fees.scan, getVisitTotal(v), countVisitFiles(v)]), [6, 7, 8, 9, 10]));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));
+      a.download = `FamilyMed_${pick === 'all' ? 'All' : members[0].name}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
+  /* same login rules as the School Budget module; settings come from the vault's index.html */
+  async function vaultClient() {
+    const res = await fetch('index.html', { cache: 'no-cache' });
+    const page = res.ok ? await res.text() : '';
+    const url = page.match(/SUPABASE_URL\s*=\s*'([^']+)'/)?.[1];
+    const key = page.match(/SUPABASE_ANON_KEY\s*=\s*'([^']+)'/)?.[1];
+    if (!url || !key) throw new Error('index.html with the Supabase settings was not found next to this page');
+    await script('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0/dist/umd/supabase.min.js');
+    const storage = {
+      getItem: k => localStorage.getItem(k) ?? sessionStorage.getItem(k),
+      setItem: (k, v) => (localStorage.getItem('taha_vault_remember') === '0' ? sessionStorage : localStorage).setItem(k, v),
+      removeItem: k => { localStorage.removeItem(k); sessionStorage.removeItem(k); }
+    };
+    return supabase.createClient(url, key, { auth: { storage, persistSession: true, autoRefreshToken: false } });
+  }
+  function signedOut() {          // clear the screen and memory
+    uid = null; snap.clear();
+    db = { members: [], directory: [], visits: [] };
+    document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
+    renderAll();
+    $('report-body').innerHTML = $('viewer-content').innerHTML = '';
+    lock.innerHTML = '<div>Please sign in from Taha Vault to continue.<br><br><a href="./" target="_top" class="bg-brand-600 text-white px-4 py-2 rounded-xl inline-block">Open Taha Vault</a></div>';
+    document.body.append(lock);
+  }
+
+  /* ---------- Start ---------- */
+  window.addEventListener('DOMContentLoaded', async () => {
+    try {
+      sb = await vaultClient();
+      uid = sb && (await sb.auth.getSession()).data.session?.user.id;
+      if (!uid) return signedOut();
+      sb.auth.onAuthStateChange((event, session) => {
+        const next = session?.user.id;
+        if (uid && !next) signedOut();
+        else if (next && next !== uid) location.reload();
+      });
+      setInterval(async () => { if (uid && !(await sb.auth.getSession()).data.session) signedOut(); }, 5000);
+      await load();
+      const old = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!snap.size && old && confirm('Upload the records saved on this device to your account?')) { db = old; saveDB(); await chain; }
+      renderAll(); lock.remove();
+    } catch (e) { lock.textContent = 'Could not load your data: ' + e.message + '. Reload to try again.'; }
+  });
+})();
+</script>
+</body>
+</html>
