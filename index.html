@@ -2318,5 +2318,17 @@
   intro.addEventListener('animationend', e => { if (e.animationName === 'tvZoom') intro.remove(); });
 })();
 </script>
+<style>.cards-grid .family{--c:#0369a1}@media(max-width:600px){.cards-grid .family::before{content:'Health'}}</style>
+<script>
+(() => {
+  PAGE_TITLES.family = 'FamilyMed'; PAGE_ICONS.family = '🩺';
+  document.querySelector('.sidebar-nav [data-page="settings"]').insertAdjacentHTML('beforebegin',
+    `<button class="nav-link" data-page="family" onclick="showPage('family')">🩺 FamilyMed</button>`);
+  document.getElementById('page-settings').insertAdjacentHTML('beforebegin',
+    '<section id="page-family" class="page-section"><iframe data-src="FamilyMed.html" class="module-container" title="FamilyMed"></iframe></section>');
+  document.querySelector('.cards-grid').insertAdjacentHTML('beforeend',
+    `<div class="app-card family" onclick="showPage('family')"><div style="font-size:28px">🩺</div><h3>FamilyMed</h3><p style="color:var(--text-muted);font-size:13px">Family visits, prescriptions and medical costs.</p></div>`);
+})();
+</script>
 </body>
 </html>
