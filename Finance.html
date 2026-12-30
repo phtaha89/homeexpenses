@@ -6402,5 +6402,554 @@ window.billPayments=function(){
 updateBell();render();
 })();
 </script>
+<!-- ═══ RECEIPT ATTACH / COMPRESS / DOWNLOAD / SUPABASE PATCH (paste before </body>) ═══ -->
+<style>
+.rcpt-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;transition:all .15s;flex-shrink:0}
+.rcpt-btn:hover{border-color:var(--bal-soft);color:var(--bal);background:var(--bal-bg)}
+.rcpt-btn.has{border-color:var(--inc-soft);background:var(--inc-bg);color:#059669}
+.rcpt-btn.empty{opacity:.55}
+.rcpt-date-row{display:flex;align-items:center;gap:6px;width:100%}
+.rcpt-date-row input{flex:1;min-width:0}
+.rcpt-sym-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--surface);font-size:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;position:relative;flex-shrink:0;transition:all .15s}
+.rcpt-sym-btn:hover{border-color:var(--bal);background:var(--bal-bg)}
+.rcpt-sym-btn.attached{border-color:var(--inc);background:var(--inc-bg);box-shadow:0 0 0 3px rgba(52,199,89,.16)}
+.rcpt-sym-btn.attached::after{content:"✓";position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:50%;background:var(--inc);color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.rcpt-draft-strip{display:none;align-items:center;gap:8px;padding:6px 8px;margin-top:6px;border:1px solid var(--inc-soft);background:var(--inc-bg);border-radius:10px;font-size:11px;font-weight:600;color:#065f46}
+.rcpt-draft-strip.show{display:flex}
+.rcpt-draft-strip img{width:34px;height:34px;object-fit:cover;border-radius:7px;border:1px solid rgba(0,0,0,.12);cursor:pointer}
+.rcpt-draft-strip button{padding:3px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:10px;font-weight:700;cursor:pointer}
+.rcpt-draft-strip .del{color:var(--out);border-color:var(--out-soft);background:var(--out-bg)}
+.rcpt-detail-box{margin-top:12px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.rcpt-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.rcpt-detail-acts{display:flex;gap:6px;flex-wrap:wrap}
+.rcpt-icon-act{width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--border);background:var(--surface);font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;transition:all .15s}
+.rcpt-icon-act:hover{transform:translateY(-1px)}
+.rcpt-icon-act.primary{background:var(--bal-bg);border-color:var(--bal-soft);color:var(--bal)}
+.rcpt-icon-act.dl{background:var(--inc-bg);border-color:var(--inc-soft);color:#059669}
+.rcpt-icon-act.danger{background:var(--out-bg);border-color:var(--out-soft);color:var(--out)}
+.rcpt-thumb{width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--border);cursor:zoom-in;display:block}
+#rcptViewerModal{z-index:1400}
+#rcptViewerModal .modal-box{max-width:680px}
+#rcptViewerImg{width:100%;max-height:72vh;object-fit:contain;border-radius:12px;background:#0f172a;display:block}
+.tx-card.rc .rc-acts .rcpt-btn{width:34px;height:34px}
+@container (max-width:330px){.tx-card.rc .rc-acts .rcpt-btn{width:30px;height:30px}}
+</style>
+
+<input type="file" id="rcptFileInput" accept="image/*" capture="environment" style="display:none">
+
+<div id="rcptViewerModal" class="modal">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap">
+      <div>
+        <div class="modal-title" id="rcptViewerTitle">🧾</div>
+        <div style="font-size:10px;color:var(--muted)" id="rcptViewerMeta"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="rcpt-icon-act dl" title="Download" aria-label="Download" onclick="rcptDownloadCurrent()">⬇</button>
+        <button type="button" class="rcpt-icon-act primary" title="Edit" aria-label="Edit" onclick="rcptReplaceCurrent()">✏️</button>
+        <button type="button" class="rcpt-icon-act danger" title="Delete" aria-label="Delete" onclick="rcptDeleteCurrent()">🗑</button>
+        <button type="button" class="mclose" title="Close" aria-label="Close" onclick="closeRcptViewer()">×</button>
+      </div>
+    </div>
+    <img id="rcptViewerImg" alt="Receipt preview">
+  </div>
+</div>
+
+<script>
+(function(){
+  const TABLE = 'uploaded_images';
+  const REF_TYPE = 'tx';
+  const KIND = 'receipt';
+  const MAX_W = 1280;
+  const MAX_H = 1280;
+  const QUALITY = 0.72;
+
+  const cache = new Map();
+  const inflight = new Map();
+  let draftImg = null;
+  let pickerTarget = null;
+  let viewerTxId = null;
+
+  const fileInp = $('rcptFileInput');
+
+  function fmtKB(dataUrl){
+    if(!dataUrl) return '';
+    const b64 = dataUrl.split(',')[1] || '';
+    return Math.max(1, Math.round((b64.length * 0.75) / 1024)) + ' KB';
+  }
+
+  function safeFilename(name, dataUrl){
+    const ext = /^data:image\/webp/i.test(dataUrl || '') ? 'webp' : 'jpg';
+    const clean = String(name || 'receipt')
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, '_')
+      .slice(0, 60);
+    return `${clean}.${ext}`;
+  }
+
+  function downloadDataUrl(dataUrl, filename){
+    if(!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function compressImage(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.onload = () => {
+          let { width: w, height: h } = img;
+          const scale = Math.min(1, MAX_W / w, MAX_H / h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const mime = (file.type === 'image/webp') ? 'image/webp' : 'image/jpeg';
+          resolve(canvas.toDataURL(mime, QUALITY));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function ensureReceipts(ids){
+    const uniq = [...new Set((ids || []).map(String).filter(Boolean))];
+    const missing = uniq.filter(id => !cache.has(id));
+    if(missing.length){
+      const key = missing.slice().sort().join(',');
+      if(!inflight.has(key)){
+        const p = (async () => {
+          missing.forEach(id => { if(!cache.has(id)) cache.set(id, null); });
+          const { data, error } = await sb
+            .from(TABLE)
+            .select('id,ref_type,ref_id,kind,image,created_at,updated_at')
+            .eq('ref_type', REF_TYPE)
+            .eq('kind', KIND)
+            .in('ref_id', missing)
+            .order('updated_at', { ascending: false });
+          if(!error && Array.isArray(data)){
+            for(const row of data){
+              const k = String(row.ref_id);
+              if(!cache.get(k)) cache.set(k, row);
+            }
+          }
+          inflight.delete(key);
+        })();
+        inflight.set(key, p);
+      }
+      await inflight.get(key);
+    }
+    return uniq.map(id => cache.get(id) || null);
+  }
+
+  async function upsertReceipt(txId, dataUrl){
+    const key = String(txId);
+    const existing = cache.get(key);
+    const nowIso = new Date().toISOString();
+    if(existing && existing.id){
+      const { data, error } = await sb
+        .from(TABLE)
+        .update({ image: dataUrl, updated_at: nowIso })
+        .eq('id', existing.id)
+        .select()
+        .single();
+      if(error) throw error;
+      cache.set(key, data);
+      return data;
+    }
+    const { data, error } = await sb
+      .from(TABLE)
+      .insert([{
+        ref_type: REF_TYPE,
+        ref_id: key,
+        kind: KIND,
+        image: dataUrl,
+        created_at: nowIso,
+        updated_at: nowIso
+      }])
+      .select()
+      .single();
+    if(error) throw error;
+    cache.set(key, data);
+    return data;
+  }
+
+  async function removeReceipt(txId){
+    const key = String(txId);
+    const existing = cache.get(key);
+    const q = existing && existing.id
+      ? sb.from(TABLE).delete().eq('id', existing.id)
+      : sb.from(TABLE).delete().eq('ref_type', REF_TYPE).eq('ref_id', key).eq('kind', KIND);
+    const { error } = await q;
+    if(error) throw error;
+    cache.set(key, null);
+  }
+
+  function syncDraftUI(){
+    ['d','m'].forEach(ctx => {
+      const btn = $('rcpt-sym-' + ctx);
+      const strip = $('rcpt-draft-' + ctx);
+      if(btn){
+        btn.classList.toggle('attached', !!draftImg);
+        btn.title = draftImg ? `Receipt attached (${draftImg.sizeKB})` : 'Attach receipt';
+      }
+      if(strip){
+        strip.classList.toggle('show', !!draftImg);
+        if(draftImg){
+          strip.innerHTML = `<img src="${draftImg.dataUrl}" alt="Receipt" onclick="window.rcptOpenDraft()">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🧾 · ${draftImg.sizeKB}</span>
+            <button type="button" title="Preview" aria-label="Preview" onclick="window.rcptOpenDraft()">👁</button>
+            <button type="button" title="Edit" aria-label="Edit" onclick="window.rcptPickDraft()">✏️</button>
+            <button type="button" class="del" title="Delete" aria-label="Delete" onclick="window.rcptClearDraft()">🗑</button>`;
+        }else{
+          strip.innerHTML = '';
+        }
+      }
+    });
+  }
+
+  function injectFormButtons(){
+    ['d','m'].forEach(ctx => {
+      const dateInp = $(ctx + '-date');
+      if(!dateInp || dateInp.dataset.rcptWrapped) return;
+      dateInp.dataset.rcptWrapped = '1';
+
+      const row = document.createElement('div');
+      row.className = 'rcpt-date-row';
+
+      const sym = document.createElement('button');
+      sym.type = 'button';
+      sym.id = 'rcpt-sym-' + ctx;
+      sym.className = 'rcpt-sym-btn';
+      sym.title = 'Attach receipt';
+      sym.setAttribute('aria-label', 'Attach receipt');
+      sym.textContent = '🧾';
+      sym.onclick = () => window.rcptPickDraft();
+
+      dateInp.parentNode.insertBefore(row, dateInp);
+      row.append(dateInp, sym);
+
+      const strip = document.createElement('div');
+      strip.id = 'rcpt-draft-' + ctx;
+      strip.className = 'rcpt-draft-strip';
+      row.insertAdjacentElement('afterend', strip);
+    });
+    syncDraftUI();
+  }
+
+  window.rcptPickDraft = function(){
+    pickerTarget = { mode: 'draft' };
+    fileInp.value = '';
+    fileInp.click();
+  };
+
+  window.rcptClearDraft = function(){
+    draftImg = null;
+    syncDraftUI();
+    toast('🗑', 'info');
+  };
+
+  window.rcptOpenDraft = function(){
+    if(!draftImg) return;
+    viewerTxId = '__draft__';
+    $('rcptViewerTitle').textContent = '🧾';
+    $('rcptViewerMeta').textContent = draftImg.sizeKB;
+    $('rcptViewerImg').src = draftImg.dataUrl;
+    $('rcptViewerModal').classList.add('open');
+  };
+
+  window.rcptPickForTx = function(txId){
+    pickerTarget = { mode: 'tx', txId: String(txId) };
+    fileInp.value = '';
+    fileInp.click();
+  };
+
+  window.rcptDownloadTx = async function(txId){
+    const key = String(txId);
+    await ensureReceipts([key]);
+    const row = cache.get(key);
+    if(!row || !row.image){
+      toast('📎', 'error');
+      return;
+    }
+    const tx = allRows.find(r => String(r.id) === key);
+    const label = `${tx?.date || 'receipt'}_${tx?.description || key}`;
+    downloadDataUrl(row.image, safeFilename(label, row.image));
+    toast('⬇', 'success');
+  };
+
+  window.rcptDownloadCurrent = function(){
+    if(!viewerTxId) return;
+    if(viewerTxId === '__draft__' && draftImg){
+      downloadDataUrl(draftImg.dataUrl, safeFilename('draft_receipt', draftImg.dataUrl));
+      toast('⬇', 'success');
+      return;
+    }
+    window.rcptDownloadTx(viewerTxId);
+  };
+
+  window.rcptPreviewTx = async function(txId){
+    const key = String(txId);
+    await ensureReceipts([key]);
+    const row = cache.get(key);
+    if(!row || !row.image){
+      window.rcptPickForTx(key);
+      return;
+    }
+    const tx = allRows.find(r => String(r.id) === key);
+    viewerTxId = key;
+    $('rcptViewerTitle').textContent = '🧾 ' + (tx?.description || '');
+    $('rcptViewerMeta').textContent = `${tx?.date || ''} · ${fmtKB(row.image)}`;
+    $('rcptViewerImg').src = row.image;
+    $('rcptViewerModal').classList.add('open');
+  };
+
+  window.closeRcptViewer = function(){
+    $('rcptViewerModal').classList.remove('open');
+    viewerTxId = null;
+  };
+
+  window.rcptReplaceCurrent = function(){
+    if(!viewerTxId) return;
+    if(viewerTxId === '__draft__'){
+      closeRcptViewer();
+      window.rcptPickDraft();
+      return;
+    }
+    const id = viewerTxId;
+    closeRcptViewer();
+    window.rcptPickForTx(id);
+  };
+
+  window.rcptDeleteCurrent = async function(){
+    if(!viewerTxId) return;
+    if(viewerTxId === '__draft__'){
+      draftImg = null;
+      syncDraftUI();
+      closeRcptViewer();
+      toast('🗑', 'info');
+      return;
+    }
+    const id = viewerTxId;
+    try{
+      await removeReceipt(id);
+      closeRcptViewer();
+      render();
+      if(detailId && String(detailId) === id) renderDetailReceipt(id);
+      toast('🗑 ✓', 'success');
+    }catch(err){
+      toast(err.message, 'error');
+    }
+  };
+
+  fileInp.addEventListener('change', async () => {
+    const file = fileInp.files && fileInp.files[0];
+    if(!file || !pickerTarget) return;
+    try{
+      const compressed = await compressImage(file);
+      const sizeKB = fmtKB(compressed);
+      if(pickerTarget.mode === 'draft'){
+        draftImg = { dataUrl: compressed, sizeKB };
+        syncDraftUI();
+        toast(`🧾 ${sizeKB}`, 'success');
+      }else{
+        const txId = pickerTarget.txId;
+        await upsertReceipt(txId, compressed);
+        render();
+        if(detailId && String(detailId) === txId) renderDetailReceipt(txId);
+        toast(`☁️ ${sizeKB}`, 'success');
+      }
+    }catch(err){
+      toast(err.message || 'Error', 'error');
+    }finally{
+      pickerTarget = null;
+    }
+  });
+
+  const origSubmit = window.submitForm;
+  if(typeof origSubmit === 'function'){
+    window.submitForm = async function(ctx){
+      const pending = draftImg ? { ...draftImg } : null;
+      const beforeIds = new Set(allRows.map(r => String(r.id)));
+      await origSubmit.apply(this, arguments);
+      if(pending){
+        const created = allRows.find(r => r.entry_type === 'transaction' && !beforeIds.has(String(r.id)));
+        if(created && created.id){
+          try{
+            await upsertReceipt(created.id, pending.dataUrl);
+            draftImg = null;
+            syncDraftUI();
+            render();
+            toast('🧾 ✓', 'success');
+          }catch(err){
+            toast(err.message, 'error');
+          }
+        }
+      }
+    };
+  }
+
+  function getAmountColIndex(){
+    const tr = document.querySelector('#dMain .tx-scroll thead tr');
+    if(!tr) return -1;
+    const ths = [...tr.children];
+    return ths.findIndex(th => /amount/i.test((th.textContent || '').trim()));
+  }
+
+  function ensureTableHeader(){
+    const tr = document.querySelector('#dMain .tx-scroll thead tr');
+    if(!tr || tr.querySelector('th[data-rcpt-col]')) return;
+    const th = document.createElement('th');
+    th.dataset.rcptCol = '1';
+    th.style.cssText = 'padding:9px 8px;width:44px;text-align:center;color:var(--bal)';
+    th.textContent = '🧾';
+    const amtIdx = getAmountColIndex();
+    if(amtIdx >= 0) tr.insertBefore(th, tr.children[amtIdx]);
+    else tr.insertBefore(th, tr.lastElementChild);
+  }
+
+  function decorateDesktopRows(rows){
+    ensureTableHeader();
+    const tbody = $('d-txList');
+    if(!tbody) return;
+    const headerTr = document.querySelector('#dMain .tx-scroll thead tr');
+    const rcptIdx = headerTr ? [...headerTr.children].findIndex(th => th.dataset.rcptCol === '1') : -1;
+
+    rows.forEach(t => {
+      const tr = tbody.querySelector(`tr.tx-row[data-id="${CSS.escape(String(t.id))}"]`);
+      if(!tr || tr.querySelector('td[data-rcpt-td]')) return;
+      const has = !!cache.get(String(t.id));
+      const td = document.createElement('td');
+      td.dataset.rcptTd = '1';
+      td.style.cssText = 'padding:5px 6px;text-align:center';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rcpt-btn ' + (has ? 'has' : 'empty');
+      btn.textContent = has ? '🧾' : '📎';
+      btn.title = has ? 'Receipt' : 'Attach';
+      btn.onclick = e => {
+        e.stopPropagation();
+        has ? window.rcptPreviewTx(t.id) : window.rcptPickForTx(t.id);
+      };
+      td.appendChild(btn);
+      if(rcptIdx >= 0 && tr.children[rcptIdx]) tr.insertBefore(td, tr.children[rcptIdx]);
+      else tr.insertBefore(td, tr.lastElementChild);
+    });
+  }
+
+  function decorateMobileCards(rows){
+    const cardsBox = $('m-txCards');
+    if(!cardsBox) return;
+    rows.forEach(t => {
+      const card = cardsBox.querySelector(`.tx-card[data-id="${CSS.escape(String(t.id))}"]`);
+      if(!card) return;
+      const acts = card.querySelector('.rc-acts') || card.querySelector('.tx-card-actions');
+      if(!acts || acts.querySelector('.rcpt-btn')) return;
+      const has = !!cache.get(String(t.id));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rcpt-btn ' + (has ? 'has' : 'empty');
+      btn.title = has ? 'Receipt' : 'Attach';
+      btn.innerHTML = `<span class="ic">${has ? '🧾' : '📎'}</span>`;
+      btn.onclick = e => {
+        e.stopPropagation();
+        has ? window.rcptPreviewTx(t.id) : window.rcptPickForTx(t.id);
+      };
+      acts.insertBefore(btn, acts.firstChild);
+    });
+  }
+
+  function renderDetailReceipt(txId){
+    const modalBox = document.querySelector('#detailModal .modal-box');
+    if(!modalBox) return;
+    let box = $('rcptDetailBox');
+    if(!box){
+      box = document.createElement('div');
+      box.id = 'rcptDetailBox';
+      box.className = 'rcpt-detail-box';
+      const editGrid = $('editGrid');
+      if(editGrid) editGrid.insertAdjacentElement('afterend', box);
+    }
+    const key = String(txId);
+    const row = cache.get(key);
+    if(row && row.image){
+      box.innerHTML = `
+        <div class="rcpt-detail-head">
+          <span style="font-size:10px;font-weight:800;color:var(--muted)">🧾 · ${fmtKB(row.image)}</span>
+          <div class="rcpt-detail-acts">
+            <button type="button" class="rcpt-icon-act primary" title="Preview" aria-label="Preview" onclick="rcptPreviewTx('${key}')">👁</button>
+            <button type="button" class="rcpt-icon-act dl" title="Download" aria-label="Download" onclick="rcptDownloadTx('${key}')">⬇</button>
+            <button type="button" class="rcpt-icon-act" title="Edit" aria-label="Edit" onclick="rcptPickForTx('${key}')">✏️</button>
+            <button type="button" class="rcpt-icon-act danger" title="Delete" aria-label="Delete" onclick="rcptDeleteCurrentForDetail('${key}')">🗑</button>
+          </div>
+        </div>
+        <img class="rcpt-thumb" src="${row.image}" alt="Receipt" onclick="rcptPreviewTx('${key}')">`;
+    }else{
+      box.innerHTML = `
+        <div class="rcpt-detail-head" style="margin-bottom:0">
+          <span style="font-size:11px;color:var(--muted);font-weight:600">🧾 —</span>
+          <div class="rcpt-detail-acts">
+            <button type="button" class="rcpt-icon-act primary" title="Attach" aria-label="Attach" onclick="rcptPickForTx('${key}')">📎</button>
+          </div>
+        </div>`;
+    }
+  }
+
+  window.rcptDeleteCurrentForDetail = async function(txId){
+    try{
+      await removeReceipt(txId);
+      renderDetailReceipt(txId);
+      render();
+      toast('🗑 ✓', 'success');
+    }catch(err){
+      toast(err.message, 'error');
+    }
+  };
+
+  const origOpenDetail = window.openDetail;
+  if(typeof origOpenDetail === 'function'){
+    window.openDetail = function(id){
+      origOpenDetail.apply(this, arguments);
+      renderDetailReceipt(id);
+      ensureReceipts([id]).then(() => {
+        if(detailId && String(detailId) === String(id)) renderDetailReceipt(id);
+      });
+    };
+  }
+
+  const origRenderTable = window.renderTable;
+  window.renderTable = function(ctx, rows){
+    origRenderTable.apply(this, arguments);
+    if(!Array.isArray(rows) || !rows.length) return;
+    const ids = rows.map(r => r.id);
+    const needFetch = ids.some(id => !cache.has(String(id)));
+    if(ctx === 'd') decorateDesktopRows(rows);
+    if(ctx === 'm') decorateMobileCards(rows);
+    if(needFetch){
+      ensureReceipts(ids).then(() => {
+        if(ctx === 'd') decorateDesktopRows(rows);
+        if(ctx === 'm') decorateMobileCards(rows);
+      });
+    }
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    injectFormButtons();
+    ensureTableHeader();
+  });
+  injectFormButtons();
+  ensureTableHeader();
+})();
+</script>
 </body>
 </html>
