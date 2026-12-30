@@ -6435,7 +6435,7 @@ updateBell();render();
 @container (max-width:330px){.tx-card.rc .rc-acts .rcpt-btn{width:30px;height:30px}}
 </style>
 
-<input type="file" id="rcptFileInput" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="rcptFileInput" accept="image/*" style="display:none">
 
 <div id="rcptViewerModal" class="modal">
   <div class="modal-box">
@@ -6950,54 +6950,6 @@ updateBell();render();
   injectFormButtons();
   ensureTableHeader();
 })();
-</script>
-<script>
-const receiptFiles = { d: null, m: null };
-
-function pickReceipt(ctx, source) {
-  const input = document.getElementById(`${ctx}-receipt-${source === 'camera' ? 'cam' : 'file'}`);
-  if (!input) return;
-  input.value = ''; // allows re-selecting the same file
-  input.click();
-}
-
-function onReceiptPicked(ctx, input) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  receiptFiles[ctx] = file;
-
-  const box = document.getElementById(`${ctx}-receipt-preview`);
-  const thumb = document.getElementById(`${ctx}-receipt-thumb`);
-  const name = document.getElementById(`${ctx}-receipt-name`);
-  if (!box || !name) return;
-
-  name.textContent = file.name;
-  box.classList.remove('hidden');
-
-  if (thumb && file.type.startsWith('image/')) {
-    const reader = new FileReader();
-    reader.onload = e => {
-      thumb.src = e.target.result;
-      thumb.style.display = 'block';
-    };
-    reader.readAsDataURL(file);
-  } else if (thumb) {
-    thumb.removeAttribute('src');
-    thumb.style.display = 'none';
-  }
-}
-
-function clearReceipt(ctx) {
-  receiptFiles[ctx] = null;
-  ['cam', 'file'].forEach(k => {
-    const el = document.getElementById(`${ctx}-receipt-${k}`);
-    if (el) el.value = '';
-  });
-  const box = document.getElementById(`${ctx}-receipt-preview`);
-  const thumb = document.getElementById(`${ctx}-receipt-thumb`);
-  if (thumb) { thumb.removeAttribute('src'); thumb.style.display = 'none'; }
-  if (box) box.classList.add('hidden');
-}
 </script>
 </body>
 </html>
