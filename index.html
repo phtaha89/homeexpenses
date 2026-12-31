@@ -2330,5 +2330,71 @@
     `<div class="app-card family" onclick="showPage('family')"><div style="font-size:28px">🩺</div><h3>FamilyMed</h3><p style="color:var(--text-muted);font-size:13px">Family visits, prescriptions and medical costs.</p></div>`);
 })();
 </script>
+<!-- Taha Vault patch: paste just above the LAST </body> in your main page -->
+<style>
+  /* Smaller vault door in the intro */
+  .tv-vault{--d:min(52vw,34vh,230px)}
+  .tv-text{top:calc(50% + min(26vw,17vh,115px) + 30px);font-size:26px}
+  /* The smaller door needs a bigger zoom to clear the screen */
+  @keyframes tvZoom{to{transform:scale(16)}}
+</style>
+<script>
+(() => {
+  /* 1. Order: School, FamilyMed, Notes, then Dollar & Gold Rates last */
+  const grid = document.querySelector('.cards-grid');
+  grid.querySelector('.school').after(grid.querySelector('.family'));
+  grid.append(grid.querySelector('.rates'));
+
+  const menu = page => document.querySelector(`.sidebar-nav [data-page="${page}"]`);
+  menu('school').after(menu('family'));
+  menu('settings').before(menu('rates'));
+
+  /* 2. Logged-in devices: show each device only once */
+  const label = (ua = '') => {
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+      : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Unknown';
+    const browser = /Edg/.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+      : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome'
+      : /Safari/.test(ua) ? 'Safari' : 'Browser';
+    return os + ' · ' + browser;
+  };
+
+  const rpc = sb.rpc.bind(sb);
+  const groups = new Map();   // shown session id -> all session ids of that device
+
+  async function listDevices(args, opts) {
+    const res = await rpc('list_my_sessions', args, opts);
+    if (res.error) return res;
+
+    // current session first, then the most recently active
+    const sorted = [...res.data].sort((a, b) =>
+      (b.is_current - a.is_current) || (new Date(b.last_active) - new Date(a.last_active)));
+
+    const seen = new Map();
+    groups.clear();
+    sorted.forEach(s => {
+      const key = label(s.user_agent);
+      if (!seen.has(key)) {
+        seen.set(key, s);
+        groups.set(s.id, []);
+      }
+      groups.get(seen.get(key).id).push(s.id);
+    });
+    return { ...res, data: [...seen.values()] };
+  }
+
+  /* "Sign out" on a row ends every session of that device */
+  async function signOutDevice(args, opts) {
+    const ids = groups.get(args.target) || [args.target];
+    const results = await Promise.all(ids.map(id => rpc('revoke_my_session', { target: id }, opts)));
+    return results.find(r => r.error) || results[0];
+  }
+
+  sb.rpc = (name, args, opts) =>
+    name === 'list_my_sessions' ? listDevices(args, opts)
+    : name === 'revoke_my_session' ? signOutDevice(args, opts)
+    : rpc(name, args, opts);
+})();
+</script>
 </body>
 </html>
