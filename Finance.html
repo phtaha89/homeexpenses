@@ -4838,6 +4838,8 @@ function fixCarry(){
 }
 const _r=window.render;
 window.render=function(){const r=_r.apply(this,arguments);fixCarry();return r;};
+const _tsc=window.toggleStats;
+window.toggleStats=function(){_tsc.apply(this,arguments);fixCarry();};
 const _dm=window.drawMC;
 if(_dm)window.drawMC=function(){_dm.apply(this,arguments);const b=$('mc-body');if(b)b.innerHTML=b.innerHTML.replace(/\+ -(\d)/g,'− $1');};
 
@@ -6647,10 +6649,38 @@ updateBell();render();
     syncDraftUI();
   }
 
+  function openPicker(){
+    const go = cam => {
+      if(cam) fileInp.setAttribute('capture', 'environment');
+      else fileInp.removeAttribute('capture');
+      fileInp.value = '';
+      fileInp.click();
+    };
+    if(!window.matchMedia('(pointer:coarse)').matches) return go(false);
+    const sheet = document.createElement('div');
+    sheet.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))';
+    [['📷 Camera', true], ['🖼️ Gallery', false], ['Cancel', null]].forEach(([label, cam]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'width:100%;padding:15px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:inherit;font-family:inherit;font-size:15px;font-weight:700';
+      b.onclick = e => {
+        e.stopPropagation();
+        sheet.remove();
+        if(cam !== null) go(cam);
+      };
+      sheet.appendChild(b);
+    });
+    sheet.onclick = e => {
+      e.stopPropagation();
+      if(e.target === sheet) sheet.remove();
+    };
+    document.body.appendChild(sheet);
+  }
+
   window.rcptPickDraft = function(){
     pickerTarget = { mode: 'draft' };
-    fileInp.value = '';
-    fileInp.click();
+    openPicker();
   };
 
   window.rcptClearDraft = function(){
@@ -6670,8 +6700,7 @@ updateBell();render();
 
   window.rcptPickForTx = function(txId){
     pickerTarget = { mode: 'tx', txId: String(txId) };
-    fileInp.value = '';
-    fileInp.click();
+    openPicker();
   };
 
   window.rcptDownloadTx = async function(txId){
@@ -6811,8 +6840,12 @@ updateBell();render();
     if(!tr || tr.querySelector('th[data-rcpt-col]')) return;
     const th = document.createElement('th');
     th.dataset.rcptCol = '1';
-    th.style.cssText = 'padding:9px 8px;width:44px;text-align:center;color:var(--bal)';
-    th.textContent = '🧾';
+    const ref = [...tr.children].find(x => /method/i.test(x.textContent)) || tr.lastElementChild;
+    th.className = ref.className;
+    th.style.cssText = ref.style.cssText;
+    th.style.width = '80px';
+    th.style.textAlign = 'center';
+    th.textContent = 'Receipt';
     const amtIdx = getAmountColIndex();
     if(amtIdx >= 0) tr.insertBefore(th, tr.children[amtIdx]);
     else tr.insertBefore(th, tr.lastElementChild);
@@ -6884,7 +6917,7 @@ updateBell();render();
     const row = cache.get(key);
     if(row && row.image){
       box.innerHTML = `
-        <div class="rcpt-detail-head">
+        <div class="rcpt-detail-head" style="margin-bottom:0">
           <span style="font-size:10px;font-weight:800;color:var(--muted)">🧾 · ${fmtKB(row.image)}</span>
           <div class="rcpt-detail-acts">
             <button type="button" class="rcpt-icon-act primary" title="Preview" aria-label="Preview" onclick="rcptPreviewTx('${key}')">👁</button>
@@ -6892,8 +6925,7 @@ updateBell();render();
             <button type="button" class="rcpt-icon-act" title="Edit" aria-label="Edit" onclick="rcptPickForTx('${key}')">✏️</button>
             <button type="button" class="rcpt-icon-act danger" title="Delete" aria-label="Delete" onclick="rcptDeleteCurrentForDetail('${key}')">🗑</button>
           </div>
-        </div>
-        <img class="rcpt-thumb" src="${row.image}" alt="Receipt" onclick="rcptPreviewTx('${key}')">`;
+        </div>`;
     }else{
       box.innerHTML = `
         <div class="rcpt-detail-head" style="margin-bottom:0">
@@ -6950,6 +6982,25 @@ updateBell();render();
   injectFormButtons();
   ensureTableHeader();
 })();
+</script>
+<style>
+@media (max-width:1023px){
+  .collapsible-card:not(.collapsed) .collapsible-body{max-height:none}
+  .collapsible-card,.pm-item{scroll-margin:72px 0 90px}
+}
+</style>
+<script>
+document.addEventListener('click',function(e){
+  if(!window.matchMedia('(max-width:1023px)').matches)return;
+  const h=e.target.closest('.collapsible-header,.pm-item');
+  if(!h)return;
+  const box=h.closest('.pm-item,.collapsible-card');
+  const isOpen=function(){return box.classList.contains('pm-item')?box.classList.contains('open'):!box.classList.contains('collapsed');};
+  if(isOpen())return;
+  setTimeout(function(){
+    if(isOpen()&&box.isConnected)box.scrollIntoView({behavior:'smooth',block:box.offsetHeight>innerHeight-170?'start':'nearest'});
+  },450);
+},true);
 </script>
 </body>
 </html>
