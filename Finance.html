@@ -4749,7 +4749,7 @@ window.saveTxEdit=async function(){
   if(error){toast('Error','error');return;}
   const i=allRows.findIndex(r=>r.id===detailId);
   if(i>=0)allRows[i]={...allRows[i],...upd,description:p,_note:note,_n:true};
-  render();openDetail(detailId);toast('Updated ✓','success');
+  render();closeDetail();toast('Updated ✓','success');
 };
 
 /* ═══ 3) HISTORY — mobile: 2 lines + compact card · PC: hover on the payee ═══ */
@@ -7289,19 +7289,21 @@ function dateHit(date,q){
   };
   function sync(){
     const body=document.getElementById('ar-body');
-    body.querySelectorAll('.ar-tx').forEach(c=>{c.checked=picked.has(c.dataset.id);});
+    body.querySelectorAll('.ar-tx').forEach(c=>{const on=picked.has(c.dataset.id);c.checked=on;c.parentElement.classList.toggle('ar-on',on);});
     body.querySelectorAll('.ar-all').forEach(c=>{
       const list=shown(window._arG[+c.dataset.i]),n=list.filter(t=>picked.has(String(t.id))).length;
       c.checked=n>0&&n===list.length;
       c.indeterminate=n>0&&n<list.length;
+      c.closest('tr').classList.toggle('ar-on',c.checked&&!c.indeterminate);
+      c.closest('tr').classList.toggle('ar-part',c.indeterminate);
     });
     let bar=body.querySelector('.ar-bar');
     if(!picked.size){if(bar)bar.remove();return;}
     if(!bar){
       body.insertAdjacentHTML('beforeend','<div class="ar-bar"><b style="flex:1"></b><button type="button" class="ms-btn ms-cancel">✕ Clear</button><button type="button" class="hbtn">💳 Change method</button></div>');
       bar=body.querySelector('.ar-bar');
-      bar.querySelector('.ms-cancel').onclick=()=>{picked.clear();sync();};
-      bar.querySelector('.hbtn').onclick=()=>openBulkMethod([...picked],()=>picked.clear());
+      bar.querySelector('.ms-cancel').onclick=()=>{body.querySelectorAll('.ar-pick:not(.ar-all):checked').forEach(c=>c.click());picked.clear();sync();};
+      bar.querySelector('.hbtn').onclick=()=>openBulkMethod([...picked],()=>{const body=document.getElementById('ar-body');body.querySelectorAll('.ar-pick:not(.ar-all):checked').forEach(c=>c.click());picked.clear();});
     }
     bar.querySelector('b').textContent=picked.size+' selected';
   }
@@ -7326,6 +7328,15 @@ function dateHit(date,q){
   window.arDraw=function(){
     draw.apply(this,arguments);
     if(arTab!=='bd')return;
+    if(arGroup==='description')document.querySelectorAll('#ar-body tr.ar-r').forEach((tr,i)=>{
+      const c=tr.querySelector('.ar-pick'),mark=()=>tr.classList.toggle('ar-on',c.checked);
+      if(!c)return;
+      mark();
+      c.addEventListener('click',()=>{
+        shown(window._arG[i]).forEach(t=>c.checked?picked.add(String(t.id)):picked.delete(String(t.id)));
+        mark();sync();
+      });
+    });
     /* the payee view already has its own boxes for renaming */
     if(arGroup!=='description')document.querySelectorAll('#ar-body tr.ar-r').forEach((tr,i)=>{
       const c=document.createElement('input');
@@ -7359,10 +7370,10 @@ function dateHit(date,q){
 .ar-hint{display:none}
 @media (max-width:1023px){
   #ar-body .ar-pick,#ar-body .ar-tx{display:none}
-  #ar-body tr.ar-r,#ar-body tr[id^="ar-d"] td>div>div{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  #ar-body tr.ar-r:has(.ar-pick:checked) td{background:var(--bal-bg)}
-  #ar-body tr.ar-r:has(.ar-pick:checked) td:first-child,#ar-body tr.ar-r:has(.ar-pick:indeterminate) td:first-child{box-shadow:inset 3px 0 0 var(--bal)}
-  #ar-body tr[id^="ar-d"] td>div>div:has(>.ar-tx:checked){background:var(--bal-bg);box-shadow:inset 3px 0 0 var(--bal);padding-left:6px!important}
+  #ar-body tr.ar-r,#ar-body tr[id^="ar-d"] td>div>div{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #ar-body tr.ar-r.ar-on td{background:var(--bal-bg)}
+  #ar-body tr.ar-r.ar-on td:first-child,#ar-body tr.ar-r.ar-part td:first-child{box-shadow:inset 3px 0 0 var(--bal)}
+  #ar-body tr[id^="ar-d"] td>div>div.ar-on{background:var(--bal-bg);box-shadow:inset 3px 0 0 var(--bal);padding-left:6px!important}
   .ar-hint{display:block;font-size:10px;color:var(--muted);margin-bottom:8px}
 }
 </style>
@@ -7390,7 +7401,7 @@ function dateHit(date,q){
       held=true;
       hit.box.click();
       if(navigator.vibrate)navigator.vibrate(30);
-    },450);
+    },350);
   });
   body.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});
   ['pointerup','pointercancel'].forEach(n=>body.addEventListener(n,stop));
