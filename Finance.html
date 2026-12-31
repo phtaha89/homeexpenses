@@ -7355,5 +7355,64 @@ function dateHit(date,q){
   };
 })();
 </script>
+<style>
+.ar-hint{display:none}
+@media (max-width:1023px){
+  #ar-body .ar-pick,#ar-body .ar-tx{display:none}
+  #ar-body tr.ar-r,#ar-body tr[id^="ar-d"] td>div>div{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #ar-body tr.ar-r:has(.ar-pick:checked) td{background:var(--bal-bg)}
+  #ar-body tr.ar-r:has(.ar-pick:checked) td:first-child,#ar-body tr.ar-r:has(.ar-pick:indeterminate) td:first-child{box-shadow:inset 3px 0 0 var(--bal)}
+  #ar-body tr[id^="ar-d"] td>div>div:has(>.ar-tx:checked){background:var(--bal-bg);box-shadow:inset 3px 0 0 var(--bal);padding-left:6px!important}
+  .ar-hint{display:block;font-size:10px;color:var(--muted);margin-bottom:8px}
+}
+</style>
+<script>
+(function(){
+  const body=document.getElementById('ar-body');
+  const mobile=()=>window.matchMedia('(max-width:1023px)').matches;
+  let timer=null,x=0,y=0,held=false;
+  /* the row under the finger and its hidden selection box */
+  function find(target){
+    if(target.closest('button,input,select,label,a'))return null;
+    const line=target.closest('tr[id^="ar-d"] td>div>div');
+    if(line){const box=line.querySelector('.ar-tx');return box?{box,line:true}:null;}
+    const row=target.closest('tr.ar-r'),box=row&&row.querySelector('.ar-pick');
+    return box?{box,line:false}:null;
+  }
+  const stop=()=>{clearTimeout(timer);timer=null;};
+  body.addEventListener('pointerdown',e=>{
+    held=false;stop();
+    if(!mobile())return;
+    const hit=find(e.target);
+    if(!hit)return;
+    x=e.clientX;y=e.clientY;
+    timer=setTimeout(()=>{
+      held=true;
+      hit.box.click();
+      if(navigator.vibrate)navigator.vibrate(30);
+    },450);
+  });
+  body.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});
+  ['pointerup','pointercancel'].forEach(n=>body.addEventListener(n,stop));
+  body.addEventListener('contextmenu',e=>{if(mobile()&&find(e.target))e.preventDefault();});
+  body.addEventListener('click',e=>{
+    if(!mobile())return;
+    const hit=find(e.target);
+    if(!hit)return;
+    /* once something is selected, a tap adds or removes items of the same kind */
+    const selecting=!!body.querySelector(hit.line?'.ar-tx:checked':'.ar-pick:checked');
+    if(!held&&!selecting)return;
+    e.preventDefault();e.stopPropagation();
+    if(!held)hit.box.click();
+    held=false;
+  },true);
+  const draw=window.arDraw;
+  window.arDraw=function(){
+    draw.apply(this,arguments);
+    const table=body.querySelector('.ar-tbl');
+    if(arTab==='bd'&&table)table.parentElement.insertAdjacentHTML('beforebegin','<div class="ar-hint">Long press to select, then tap to add more.</div>');
+  };
+})();
+</script>
 </body>
 </html>
