@@ -1500,7 +1500,7 @@ html.boot body{visibility:hidden}html.boot::after{content:"Loading…";position:
 </div>
 <div id="d-msBar" class="ms-bar">
 <div style="font-size:11px;font-weight:700;color:var(--bal)" id="d-msCount">0 selected</div>
-<div style="display:flex;gap:6px"><button class="ms-btn ms-cancel" onclick="clearSel()">✕ Cancel</button><button class="ms-btn ms-del" onclick="deleteSel()">🗑 Delete</button></div>
+<div style="display:flex;gap:6px"><button class="ms-btn ms-cancel" onclick="clearSel()">✕ Cancel</button><button class="ms-btn ms-cancel" onclick="openBulkMethod()">💳 Method</button><button class="ms-btn ms-del" onclick="deleteSel()">🗑 Delete</button></div>
 </div>
 <div class="tx-scroll">
 <table class="w-full text-left" style="width:100%;border-collapse:collapse">
@@ -1565,6 +1565,11 @@ html.boot body{visibility:hidden}html.boot::after{content:"Loading…";position:
 <div class="card-title collapsible-header" onclick="toggleCard('d-card-methods')"><span>💳 Payment Methods</span><span class="collapsible-icon">▶</span></div>
 <div class="card-sub">Outcome spending by method</div>
 <div class="collapsible-body"><div id="d-methodBreakdown"></div></div>
+</div>
+<div class="card cp collapsible-card collapsed" id="d-card-repeats">
+<div class="card-title collapsible-header" onclick="toggleCard('d-card-repeats')"><span>🔁 Repeated Items</span><span class="collapsible-icon">▶</span></div>
+<div class="card-sub">Paid more than once this month</div>
+<div class="collapsible-body"><div id="d-repeats"></div></div>
 </div>
 <div class="card cp collapsible-card collapsed" id="d-card-calc">
 <div class="card-title collapsible-header" onclick="toggleCard('d-card-calc')"><span>🧮 Calculator</span><span class="collapsible-icon">▶</span></div>
@@ -1724,7 +1729,7 @@ html.boot body{visibility:hidden}html.boot::after{content:"Loading…";position:
 </div>
 <div id="m-msBar" class="ms-bar" style="margin-bottom:10px;border-radius:var(--r)">
 <div style="font-size:12px;font-weight:700;color:var(--bal)" id="m-msCount">0 selected</div>
-<div style="display:flex;gap:8px"><button class="ms-btn ms-cancel" onclick="clearSel()" style="padding:8px 14px">✕ Cancel</button><button class="ms-btn ms-del" onclick="deleteSel()" style="padding:8px 14px">🗑 Delete</button></div>
+<div style="display:flex;gap:8px"><button class="ms-btn ms-cancel" onclick="clearSel()" style="padding:8px 14px">✕ Cancel</button><button class="ms-btn ms-cancel" onclick="openBulkMethod()" style="padding:8px 14px">💳 Method</button><button class="ms-btn ms-del" onclick="deleteSel()" style="padding:8px 14px">🗑 Delete</button></div>
 </div>
 <div id="m-txCards"></div>
 <div id="m-empty" class="hidden" style="padding:60px 20px;text-align:center">
@@ -2430,7 +2435,8 @@ checkBudgetAlerts(cs,period);
 renderCatBudgets();
 let filtered=monthTx;
 if(filterType!=='all')filtered=filtered.filter(t=>t.type===filterType);
-if(term)filtered=filtered.filter(t=>(t.description||'').toLowerCase().includes(term)||(t.category||'').toLowerCase().includes(term)||(t.payment_type||'').toLowerCase().includes(term));
+if(term&&term===window._repName)filtered=filtered.filter(t=>(t.description||'').trim().replace(/\s+/g,' ').toLowerCase()===term);
+else if(term)filtered=filtered.filter(t=>(t.description||'').toLowerCase().includes(term)||(t.category||'').toLowerCase().includes(term)||(t.payment_type||'').toLowerCase().includes(term)||(t._note||'').toLowerCase().includes(term)||dateHit(t.date,term));
 if(dateFrom)filtered=filtered.filter(t=>t.date>=dateFrom);
 if(dateTo)filtered=filtered.filter(t=>t.date<=dateTo);
 const catFilter=$(ctx+'-catFilter')?.value||'';
@@ -3207,7 +3213,7 @@ const sel=(o,cur,ev)=>`<select class="fi" style="width:auto" onchange="${ev}">${
 return`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
 ${sel({outcome:'Outcome',income:'Income',savings:'Savings'},arType,"arSet('ty',this.value)")}
 ${sel({category:'By Category',description:'By Description / Payee',method:'By Method (full)',mgroup:'By Method group',cd:'Category › Description'},arGroup,"arSet('g',this.value)")}
-<input class="fi" style="flex:1;min-width:120px" placeholder="Filter…" oninput="arFilter(this.value)"></div>
+<input class="fi" style="flex:1;min-width:120px" placeholder="Filter…" title="Payee, description or date (24/04/2026)" oninput="arFilter(this.value)"></div>
 <div style="overflow-x:auto"><table class="ar-tbl"><thead><tr><th>Name</th><th>Total</th><th>Share</th><th>#</th><th>Avg</th><th>Max</th><th>Jan → Dec</th></tr></thead><tbody>
 ${A.map((x,i)=>{const mx=Math.max(...x.mo,1);return`<tr class="ar-r" data-n="${escH(x.name.toLowerCase())}" onclick="arDrill(${i})" style="cursor:pointer">
 <td style="font-weight:700;white-space:normal;max-width:220px">${escH(x.name)}</td><td style="font-weight:700;color:${col}">${fN(x.total)}</td>
@@ -5573,7 +5579,7 @@ side.innerHTML=`<div class="dx-brand"><div class="dx-logo">T</div><div><b>Taha F
 $('dxPane').appendChild(form);
 
 /* cascaded cards (accordion, one open at a time) */
-const IDS=['d-card-budget','d-card-calc','d-card-breakdown','d-card-methods'];
+const IDS=['d-card-budget','d-card-calc','d-card-breakdown','d-card-methods','d-card-repeats'];
 IDS.forEach(id=>$('dxAcc').appendChild($(id)));
 IDS.forEach((id,i)=>$(id).classList.toggle('collapsed',i!==0));
 const _tc=window.toggleCard;
@@ -5852,7 +5858,7 @@ const sc=document.querySelector('#dMain .tx-scroll');
 if(sc)sc.addEventListener('scroll',e=>{e.stopImmediatePropagation();if(fp)fp.classList.remove('dx-fhide');},true);
 
 /* ═══════════ 5) CASCADE MENU ═══════════ */
-const ACC=['d-card-new','d-card-budget','d-card-breakdown','d-card-methods','d-card-calc'];
+const ACC=['d-card-new','d-card-budget','d-card-breakdown','d-card-methods','d-card-repeats','d-card-calc'];
 function mkCard(id,title,sub,node){
   const c=document.createElement('div');
   c.className='card cp collapsible-card collapsed';c.id=id;
@@ -5860,7 +5866,7 @@ function mkCard(id,title,sub,node){
   c.querySelector('.dx-in').appendChild(node);return c;
 }
 const cNew=mkCard('d-card-new','➕ New Entry','Record income, outcome or savings',$('dSidebarForm'));
-[cNew,$('d-card-budget'),$('d-card-breakdown'),$('d-card-methods'),$('d-card-calc')].forEach((c,i)=>{
+[cNew,$('d-card-budget'),$('d-card-breakdown'),$('d-card-methods'),$('d-card-repeats'),$('d-card-calc')].forEach((c,i)=>{
   const body=c.querySelector('.collapsible-body');
   if(!body.querySelector(':scope>.dx-in')){const w=document.createElement('div');w.className='dx-in';while(body.firstChild)w.appendChild(body.firstChild);body.appendChild(w);}
   c.style.setProperty('--i',i);c.classList.toggle('collapsed',c.id!=='d-card-budget');
@@ -7001,6 +7007,353 @@ document.addEventListener('click',function(e){
     if(isOpen()&&box.isConnected)box.scrollIntoView({behavior:'smooth',block:box.offsetHeight>innerHeight-170?'start':'nearest'});
   },450);
 },true);
+</script>
+<style>
+.rep-item{cursor:pointer;user-select:none;background:none;display:flex;align-items:center;gap:8px;width:100%;padding:11px 0;border-bottom:1px solid var(--border);font-family:inherit;font-size:12px;text-align:left;color:inherit}
+.rep-item:last-child{border-bottom:0}
+.rep-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.rep-count{font-weight:800;color:var(--bal);background:var(--bal-bg);border-radius:8px;padding:2px 8px}
+.rep-total{font-weight:800;white-space:nowrap}
+</style>
+<script>
+(function(){
+  const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function drawRepeats(){
+    const period=getPeriod(),groups=new Map();
+    txs().forEach(t=>{
+      if(t.type!=='outcome'||!t.date||!t.date.startsWith(period))return;
+      const name=(t.description||'').trim().replace(/\s+/g,' ');
+      if(!name)return;
+      const key=name.toLowerCase();
+      if(!groups.has(key))groups.set(key,{name,total:0,list:[]});
+      const g=groups.get(key);
+      g.total+=+t.amount||0;
+      g.list.push(t);
+    });
+    const rows=[...groups.values()].filter(g=>g.list.length>1)
+      .sort((a,b)=>b.list.length-a.list.length||b.total-a.total);
+    const box=document.getElementById('d-repeats');
+    if(!box)return;
+    box.innerHTML=rows.length?rows.map(g=>`<button type="button" class="rep-item" title="Double click to filter history" data-name="${esc(g.name)}"><span class="rep-name">${esc(g.name)}</span><span class="rep-count">${g.list.length}×</span><span class="rep-total">${fN(g.total)} EGP</span></button>`).join(''):'<div style="font-size:11px;color:var(--muted);padding:8px 0">No repeated items this month</div>';
+  }
+  let last=0,lastName='';
+  document.getElementById('d-repeats').addEventListener('click',e=>{
+    const b=e.target.closest('.rep-item');
+    if(!b)return;
+    const now=Date.now(),name=b.dataset.name,dbl=name===lastName&&now-last<300;
+    last=now;lastName=name;
+    if(!dbl)return;
+    ['d-search','m-search','d-catFilter','m-catFilter','d-dateFrom','m-dateFrom','d-dateTo','m-dateTo'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+    filterType='outcome';
+    document.querySelectorAll('.fchip').forEach(c=>c.classList.toggle('active',c.dataset.t==='outcome'));
+    window._repName=name.toLowerCase();
+    document.getElementById('d-search').value=name;
+    window.render();
+  });
+  const prev=window.render;
+  window.render=function(){const r=prev.apply(this,arguments);drawRepeats();return r;};
+  drawRepeats();
+})();
+</script>
+<style>
+.ar-pick{width:16px;height:16px;margin-right:8px;vertical-align:middle;cursor:pointer}
+.ar-merge{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:11px}
+.ar-edit{border:1px solid var(--border);background:var(--surface);border-radius:6px;cursor:pointer;padding:0 6px;font-size:11px}
+</style>
+<script>
+(function(){
+  const clean=v=>String(v||'').replace(/[\u200B-\u200F\uFEFF]/g,'').replace(/\s+/g,' ').trim();
+  const picked=new Set();
+  let open=new Set(),query='';
+  ARG.description=t=>clean(t.description);
+
+  function sync(){
+    const n=document.getElementById('ar-count'),b=document.getElementById('ar-apply');
+    if(n)n.textContent=picked.size+' selected';
+    if(b)b.disabled=!picked.size;
+  }
+  function decorate(){
+    const body=document.getElementById('ar-body');
+    if(arTab!=='bd'||!body.querySelector('.ar-tbl'))return;
+    const wrap=body.querySelector('.ar-tbl').parentElement;
+    if(arGroup!=='description'){
+      wrap.insertAdjacentHTML('beforebegin','<div class="ar-merge"><button type="button" class="hbtn" onclick="arSet(\'g\',\'description\')">✏️ Rename / merge payees</button></div>');
+    }else{
+      const names=[...new Set(txs().map(t=>clean(t.description)).filter(Boolean))].sort();
+      wrap.insertAdjacentHTML('beforebegin',`<div class="ar-merge"><b id="ar-count"></b><input id="ar-newname" class="fi" list="ar-names" placeholder="Unified payee name" style="flex:1;min-width:150px"><datalist id="ar-names">${names.map(n=>`<option value="${escH(n)}">`).join('')}</datalist><select id="ar-scope" class="fi" style="width:auto"><option value="">All years</option>${[...new Set([String(arYear),...txs().map(t=>(t.date||'').slice(0,4)).filter(Boolean)])].sort().reverse().map(y=>`<option value="${y}" ${y===String(arYear)?'selected':''}>${y} only</option>`).join('')}</select><button type="button" class="hbtn" id="ar-apply">Rename</button></div>`);
+      body.querySelectorAll('tr.ar-r').forEach((tr,i)=>{
+        const name=window._arG[i].name,box=document.createElement('input');
+        box.type='checkbox';box.className='ar-pick';box.checked=picked.has(name);
+        box.onclick=e=>{
+          e.stopPropagation();
+          if(box.checked){picked.add(name);const inp=document.getElementById('ar-newname');if(!inp.value)inp.value=name;}
+          else picked.delete(name);
+          sync();
+        };
+        tr.firstElementChild.prepend(box);
+      });
+      document.getElementById('ar-apply').onclick=rename;
+      sync();
+    }
+  }
+  async function rename(){
+    const name=clean(document.getElementById('ar-newname').value.replace(/[()]/g,' '));
+    if(!name){toast('Type the new payee name','error');return;}
+    const year=document.getElementById('ar-scope').value;
+    const list=txs().filter(t=>t.type===arType&&!isCarry(t)&&picked.has(clean(t.description))&&t.description!==name&&(!year||(t.date||'').startsWith(year+'-')));
+    if(!list.length){toast('Nothing to rename','error');return;}
+    if(!confirm(`Rename ${list.length} transaction(s) from ${[...picked].join(', ')} to "${name}" in ${year||'ALL years'}?`))return;
+    const btn=document.getElementById('ar-apply');btn.disabled=true;btn.textContent='Saving…';
+    const groups=new Map();
+    list.forEach(t=>{
+      const desc=t._note?`${name}(${t._note})`:name;
+      if(!groups.has(desc))groups.set(desc,[]);
+      groups.get(desc).push(t.id);
+    });
+    let done=0,failed=0;
+    for(const[desc,ids]of groups){
+      for(let k=0;k<ids.length;k+=100){
+        const part=ids.slice(k,k+100);
+        const{error}=await sb.from('finance_hub').update({description:desc}).in('id',part);
+        if(error){failed+=part.length;continue;}
+        const set=new Set(part);
+        allRows.forEach((r,n)=>{if(set.has(r.id))allRows[n]={...r,description:name,_note:r._note||'',_n:true};});
+        done+=part.length;
+      }
+    }
+    if(!failed)picked.clear();
+    window.render();
+    toast(failed?`Renamed ${done}, ${failed} failed`:`Renamed ${done} transaction(s) ✓`,failed?'error':'success');
+  }
+
+  const draw=window.arDraw;
+  window.arDraw=function(){
+    draw.apply(this,arguments);
+    decorate();
+  };
+  const set=window.arSet;
+  window.arSet=function(k,v){picked.clear();open.clear();query='';return set.apply(this,arguments);};
+
+  const drill=window.arDrill;
+  window.arDrill=function(i){
+    drill(i);
+    const r=document.getElementById('ar-d'+i),x=window._arG[i];
+    if(r.style.display==='none'){open.delete(x.name);return;}
+    open.add(x.name);
+    const lines=r.firstElementChild.firstElementChild.children;
+    x.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach((t,n)=>{
+      if(!lines[n])return;
+      const b=document.createElement('button');
+      b.type='button';b.className='ar-edit';b.textContent='✏️';b.title='Edit transaction';
+      b.onclick=e=>{
+        e.stopPropagation();
+        document.getElementById('detailModal').style.zIndex=1150;
+        document.getElementById('delConfirmModal').style.zIndex=1180;
+        window.openDetail(t.id);
+      };
+      lines[n].appendChild(b);
+    });
+  };
+
+  /* redraw the open report after any edit, keeping the filter and open rows */
+  const prev=window.render;
+  window.render=function(){
+    const res=prev.apply(this,arguments);
+    const m=document.getElementById('arModal');
+    if(m.classList.contains('open')&&arTab==='bd'){
+      const f=document.querySelector('#ar-body input[placeholder="Filter…"]');
+      query=f?f.value:'';
+      const keep=[...open],top=m.querySelector('.modal-box').scrollTop,outer=m.scrollTop;
+      window.arDraw();
+      const g=document.querySelector('#ar-body input[placeholder="Filter…"]');
+      (window._arG||[]).forEach((x,i)=>{if(keep.includes(x.name))window.arDrill(i);});
+      if(g&&query){g.value=query;window.arFilter(query);}
+      m.querySelector('.modal-box').scrollTop=top;m.scrollTop=outer;
+    }
+    return res;
+  };
+})();
+</script>
+<script>
+function dateHit(date,q){
+  const m=String(q).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{4}))?$/);
+  if(!date)return false;
+  const[y,mo,d]=date.split('-');
+  if(m)return +m[1]===+d&&+m[2]===+mo&&(!m[3]||m[3]===y);
+  return /^\d{4}-\d{2}(-\d{2})?$/.test(q)&&date.startsWith(q);
+}
+(function(){
+  const auto=new Set();
+  window.arFilter=function(value){
+    const q=value.toLowerCase().trim();
+    document.querySelectorAll('.ar-r').forEach((tr,i)=>{
+      const x=window._arG[i],detail=tr.nextElementSibling;
+      const nameHit=!q||x.name.toLowerCase().includes(q);
+      const list=x.list.slice().sort((a,b)=>b.date.localeCompare(a.date));
+      const hits=list.map(t=>nameHit||(t._note||'').toLowerCase().includes(q)||(t.description||'').toLowerCase().includes(q)||dateHit(t.date,q));
+      const show=nameHit||hits.includes(true);
+      tr.style.display=show?'':'none';
+      if(!show)detail.style.display='none';
+      if(show&&!nameHit&&detail.style.display==='none'){window.arDrill(i);auto.add(x.name);}
+      if(nameHit&&auto.has(x.name)){detail.style.display='none';auto.delete(x.name);}
+      const box=detail.firstElementChild.firstElementChild;
+      if(box)[...box.children].forEach((line,n)=>{line.style.display=hits[n]?'flex':'none';});
+    });
+  };
+  const drill=window.arDrill;
+  window.arDrill=function(i){
+    drill(i);
+    const f=document.querySelector('#ar-body input[placeholder="Filter…"]');
+    const tr=document.getElementById('ar-d'+i),x=window._arG[i],q=f?f.value.toLowerCase().trim():'';
+    if(!q||tr.style.display==='none'||x.name.toLowerCase().includes(q))return;
+    const list=x.list.slice().sort((a,b)=>b.date.localeCompare(a.date));
+    [...tr.firstElementChild.firstElementChild.children].forEach((line,n)=>{
+      const t=list[n];
+      line.style.display=(t._note||'').toLowerCase().includes(q)||(t.description||'').toLowerCase().includes(q)||dateHit(t.date,q)?'flex':'none';
+    });
+  };
+})();
+</script>
+<div id="bmethodModal" class="modal" style="z-index:1200">
+<div class="modal-box" style="max-width:420px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div class="modal-title">💳 Change payment method</div><button type="button" class="mclose" onclick="closeBulkMethod()">×</button></div>
+<p id="bmethodInfo" style="font-size:12px;color:var(--muted);margin-bottom:10px"></p>
+<select id="bmethodSel" class="fi" style="width:100%;margin-bottom:16px"></select>
+<div style="display:flex;gap:10px"><button type="button" class="ms-btn ms-cancel" style="flex:1;padding:11px" onclick="closeBulkMethod()">Cancel</button><button type="button" id="bmethodApply" class="hbtn" style="flex:1;padding:11px;justify-content:center" onclick="applyBulkMethod()">Apply</button></div>
+</div>
+</div>
+<script>
+(function(){
+  let ids=[],after=null;
+  const el=id=>document.getElementById(id);
+  window.closeBulkMethod=()=>el('bmethodModal').classList.remove('open');
+  window.openBulkMethod=function(custom,done){
+    after=done||null;
+    const chosen=new Set([...(custom||selIds)].map(String));
+    const rows=txs().filter(t=>chosen.has(String(t.id)));
+    if(!rows.length)return;
+    ids=rows.map(t=>t.id);
+    const sel=el('bmethodSel'),types=[...new Set(rows.map(t=>t.type))];
+    /* with mixed types, offer only methods that every type accepts */
+    let common=null;
+    types.forEach(type=>{
+      const v=fillMethodSelect(sel,type);
+      common=common?common.filter(x=>v.includes(x)):v.slice();
+    });
+    fillMethodSelect(sel,types[0]);
+    [...sel.options].forEach(o=>{if(!o.disabled&&!common.includes(o.value))o.remove();});
+    [...sel.options].reverse().forEach(o=>{if(o.disabled&&(!sel.options[o.index+1]||sel.options[o.index+1].disabled))o.remove();});
+    const first=[...sel.options].find(o=>!o.disabled);
+    if(first)sel.value=first.value;
+    el('bmethodApply').disabled=!first;
+    el('bmethodInfo').textContent=first?`${ids.length} transaction(s), now on: ${Object.entries(rows.reduce((m,t)=>{const k=t.payment_type||'Unknown';m[k]=(m[k]||0)+1;return m;},{})).map(([k,n])=>`${k} (${n})`).join(', ')}. Choose the new method:`:'No method suits all the selected types. Select one type at a time.';
+    el('bmethodModal').classList.add('open');
+  };
+  window.applyBulkMethod=async function(){
+    const method=el('bmethodSel').value,btn=el('bmethodApply');
+    if(!method)return;
+    btn.disabled=true;btn.textContent='Saving…';
+    let done=0;
+    for(let k=0;k<ids.length;k+=100){
+      const part=ids.slice(k,k+100);
+      const{error}=await sb.from('finance_hub').update({payment_type:method}).in('id',part);
+      if(error)break;
+      const set=new Set(part);
+      allRows.forEach((r,n)=>{if(set.has(r.id))allRows[n]={...r,payment_type:method};});
+      done+=part.length;
+    }
+    btn.disabled=false;btn.textContent='Apply';
+    const ok=done===ids.length;
+    closeBulkMethod();
+    if(ok){if(after)after();else selIds.clear();}
+    window.render();
+    updateSelUI();
+    toast(ok?`${done} moved to ${method} ✓`:`Only ${done} of ${ids.length} were saved`,ok?'success':'error');
+  };
+})();
+</script>
+<style>
+.ar-tx{width:16px;height:16px;flex:0 0 auto;cursor:pointer}
+.ar-bar{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 -4px 16px rgba(0,0,0,.1);font-size:12px}
+</style>
+<script>
+(function(){
+  const picked=new Set();
+  const byDate=list=>list.slice().sort((a,b)=>b.date.localeCompare(a.date));
+  const query=()=>{const f=document.querySelector('#ar-body input[placeholder="Filter…"]');return f?f.value.toLowerCase().trim():'';};
+  /* only what the current search shows can be ticked through a group box */
+  const shown=x=>{
+    const q=query();
+    if(!q||x.name.toLowerCase().includes(q))return x.list;
+    return x.list.filter(t=>(t._note||'').toLowerCase().includes(q)||(t.description||'').toLowerCase().includes(q)||dateHit(t.date,q));
+  };
+  function sync(){
+    const body=document.getElementById('ar-body');
+    body.querySelectorAll('.ar-tx').forEach(c=>{c.checked=picked.has(c.dataset.id);});
+    body.querySelectorAll('.ar-all').forEach(c=>{
+      const list=shown(window._arG[+c.dataset.i]),n=list.filter(t=>picked.has(String(t.id))).length;
+      c.checked=n>0&&n===list.length;
+      c.indeterminate=n>0&&n<list.length;
+    });
+    let bar=body.querySelector('.ar-bar');
+    if(!picked.size){if(bar)bar.remove();return;}
+    if(!bar){
+      body.insertAdjacentHTML('beforeend','<div class="ar-bar"><b style="flex:1"></b><button type="button" class="ms-btn ms-cancel">✕ Clear</button><button type="button" class="hbtn">💳 Change method</button></div>');
+      bar=body.querySelector('.ar-bar');
+      bar.querySelector('.ms-cancel').onclick=()=>{picked.clear();sync();};
+      bar.querySelector('.hbtn').onclick=()=>openBulkMethod([...picked],()=>picked.clear());
+    }
+    bar.querySelector('b').textContent=picked.size+' selected';
+  }
+
+  const drill=window.arDrill;
+  window.arDrill=function(i){
+    drill(i);
+    const r=document.getElementById('ar-d'+i);
+    if(r.style.display==='none')return;
+    const lines=r.firstElementChild.firstElementChild.children;
+    byDate(window._arG[i].list).forEach((t,n)=>{
+      if(!lines[n])return;
+      const c=document.createElement('input');
+      c.type='checkbox';c.className='ar-tx';c.dataset.id=String(t.id);
+      c.onchange=()=>{c.checked?picked.add(c.dataset.id):picked.delete(c.dataset.id);sync();};
+      lines[n].prepend(c);
+    });
+    sync();
+  };
+
+  const draw=window.arDraw;
+  window.arDraw=function(){
+    draw.apply(this,arguments);
+    if(arTab!=='bd')return;
+    /* the payee view already has its own boxes for renaming */
+    if(arGroup!=='description')document.querySelectorAll('#ar-body tr.ar-r').forEach((tr,i)=>{
+      const c=document.createElement('input');
+      c.type='checkbox';c.className='ar-pick ar-all';c.dataset.i=i;c.title='Select all in this group';
+      c.onclick=e=>{
+        e.stopPropagation();
+        const on=c.checked;
+        shown(window._arG[i]).forEach(t=>on?picked.add(String(t.id)):picked.delete(String(t.id)));
+        sync();
+      };
+      tr.firstElementChild.prepend(c);
+    });
+    sync();
+  };
+
+  /* a new view or search starts a new selection, so nothing hidden gets changed */
+  const set=window.arSet;
+  window.arSet=function(){picked.clear();return set.apply(this,arguments);};
+  const open=window.openAR;
+  window.openAR=function(){picked.clear();return open.apply(this,arguments);};
+  const filter=window.arFilter;
+  let lastQuery='';
+  window.arFilter=function(v){
+    if(v!==lastQuery){picked.clear();lastQuery=v;}
+    filter(v);
+    sync();
+  };
+})();
 </script>
 </body>
 </html>
