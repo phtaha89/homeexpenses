@@ -6551,12 +6551,13 @@ updateBell();render();
               if(!cache.get(k)) cache.set(k, row);
             }
           }
+          else missing.forEach(id => { if(!cache.get(id)) cache.delete(id); });
           inflight.delete(key);
         })();
         inflight.set(key, p);
       }
-      await inflight.get(key);
     }
+    await Promise.all(inflight.values());
     return uniq.map(id => cache.get(id) || null);
   }
 
@@ -6866,8 +6867,10 @@ updateBell();render();
 
     rows.forEach(t => {
       const tr = tbody.querySelector(`tr.tx-row[data-id="${CSS.escape(String(t.id))}"]`);
-      if(!tr || tr.querySelector('td[data-rcpt-td]')) return;
+      if(!tr) return;
       const has = !!cache.get(String(t.id));
+      const old = tr.querySelector('td[data-rcpt-td]');
+      if(old) old.remove();
       const td = document.createElement('td');
       td.dataset.rcptTd = '1';
       td.style.cssText = 'padding:5px 6px;text-align:center';
@@ -6893,8 +6896,10 @@ updateBell();render();
       const card = cardsBox.querySelector(`.tx-card[data-id="${CSS.escape(String(t.id))}"]`);
       if(!card) return;
       const acts = card.querySelector('.rc-acts') || card.querySelector('.tx-card-actions');
-      if(!acts || acts.querySelector('.rcpt-btn')) return;
+      if(!acts) return;
       const has = !!cache.get(String(t.id));
+      const old = acts.querySelector('.rcpt-btn');
+      if(old) old.remove();
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'rcpt-btn ' + (has ? 'has' : 'empty');
@@ -6973,7 +6978,7 @@ updateBell();render();
     const needFetch = ids.some(id => !cache.has(String(id)));
     if(ctx === 'd') decorateDesktopRows(rows);
     if(ctx === 'm') decorateMobileCards(rows);
-    if(needFetch){
+    if(needFetch || ids.some(id => !cache.get(String(id)))){
       ensureReceipts(ids).then(() => {
         if(ctx === 'd') decorateDesktopRows(rows);
         if(ctx === 'm') decorateMobileCards(rows);
